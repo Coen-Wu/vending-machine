@@ -19,3 +19,9 @@ nbproject/private/
 # 系統檔
 .DS_Store
 Thumbs.db
+
+# Claude Code 的個人設定
+.claude/
+
+# MPLAB 除錯產物
+debug/
