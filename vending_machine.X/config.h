@@ -49,13 +49,4 @@ static inline void board_init(void)
 #define SERVO_TRIS      TRISC
 #define SERVO_MASK      0x0F            /* RC0..RC3 */
 
-/* ---- 按鈕：test_servo.c 使用 ----
- * BTN_PRESSED = 按下時讀到的電位（按鈕使用外部電阻）：
- *   0 = 外部上拉、按鈕接 GND（按下讀到 0）
- *   1 = 外部下拉、按鈕接 VDD（按下讀到 1）
- */
-#define BTN_PRESSED     0
-#define BTN1_PORT       PORTBbits.RB2
-#define BTN1_TRIS       TRISBbits.TRISB2
-
 #endif /* CONFIG_H */
