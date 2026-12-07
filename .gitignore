@@ -1,0 +1,21 @@
+# MPLAB X 編譯產生的檔案
+build/
+dist/
+nbproject/private/
+*.hex
+*.o
+*.p1
+*.d
+*.elf
+*.map
+*.cof
+*.sym
+*.sdb
+*.lst
+*.obj
+*.rlf
+*.pre
+
+# 系統檔
+.DS_Store
+Thumbs.db
