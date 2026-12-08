@@ -1,7 +1,7 @@
 # MPLAB X 編譯產生的檔案
 build/
 dist/
-nbproject/private/
+**/nbproject/private/
 *.hex
 *.o
 *.p1

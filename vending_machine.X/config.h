@@ -1,12 +1,11 @@
 /*
- * config.h - 全專案共用設定：config bits、_XTAL_FREQ、伺服與測試按鈕腳位
+ * config.h - 全專案共用設定：config bits、board_init()、_XTAL_FREQ
  * MCU: PIC18F4520, 內部振盪器 8 MHz (OSCCON = 0x70)
  */
 #ifndef CONFIG_H
 #define CONFIG_H
 
 #include <xc.h>
-#include <stdint.h>
 
 #ifdef CONFIG_DEFINE_BITS
 #pragma config OSC = INTIO67    // 內部振盪器，RA6/RA7 當 I/O
@@ -31,7 +30,7 @@
 #pragma config EBTR0 = OFF, EBTR1 = OFF, EBTR2 = OFF, EBTR3 = OFF
 #pragma config EBTRB = OFF
 
-/* 共用的板子初始化：振盪器、全數位 I/O、RB 內部上拉 */
+/* 共用的板子初始化：振盪器、全數位 I/O、關閉 RB 內部上拉 */
 static inline void board_init(void)
 {
     OSCCON = 0x70;              /* 內部 8 MHz */
@@ -42,11 +41,5 @@ static inline void board_init(void)
 #endif
 
 #define _XTAL_FREQ 8000000UL
-
-/* ---- 伺服馬達 (Coen) RC0..RC3：servo.c、main.c 使用 ---- */
-#define SERVO_COUNT     4
-#define SERVO_LAT       LATC
-#define SERVO_TRIS      TRISC
-#define SERVO_MASK      0x0F            /* RC0..RC3 */
 
 #endif /* CONFIG_H */

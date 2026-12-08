@@ -25,10 +25,9 @@ void sensor_int0_isr(void)
 unsigned char sensor_coin_take(void)
 {
     unsigned char n;
-    unsigned char gieh = INTCONbits.GIEH;
-    INTCONbits.GIEH = 0;        /* coin_pending 由高優先 ISR 修改 */
+    INTCONbits.GIEH = 0;        /* 讀取和歸零之間不能被投幣中斷插進來 */
     n = coin_pending;
     coin_pending = 0;
-    INTCONbits.GIEH = gieh;
+    INTCONbits.GIEH = 1;
     return n;
 }
