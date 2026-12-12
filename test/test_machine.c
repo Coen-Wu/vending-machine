@@ -312,6 +312,110 @@ static void buttons_are_ignored_while_a_message_shows(void)
     ASSERT_SCREEN("Cash $10", "Select item");       /* 剛剛按的不會事後才算 */
 }
 
+/* ---- 逾時 ---- */
+
+static void selection_clears_after_timeout(void)
+{
+    insert_coin();
+    press(1);
+    run_ms(SELECT_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void selecting_again_restarts_the_selection_time(void)
+{
+    insert_coin();
+    press(1);
+    run_ms(SELECT_TIMEOUT_MS - 1000);
+    press(2);
+    run_ms(SELECT_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Item 2  $10", "Press OK");
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void idle_cash_returns_to_idle_and_keeps_credit(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void coin_restarts_the_idle_time(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Cash $20", "Select item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $20");
+}
+
+static void button_restarts_the_idle_time(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    press(1);
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void button_resumes_with_kept_credit_without_selecting(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    press(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void coin_adds_to_kept_credit(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    insert_coin();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
+static void button_without_credit_stays_idle(void)
+{
+    press(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void messages_disappear_after_their_time(void)
+{
+    insert_coin();
+    buy(3);
+    run_ms(ERROR_SHOW_MS - 1);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+
+    buy(1);
+    finish_dispensing();
+    run_ms(NOTICE_SHOW_MS - 1);
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void coin_during_a_message_counts_without_hiding_it(void)
+{
+    insert_coin();
+    buy(3);
+    insert_coin();
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    wait_error();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -326,5 +430,15 @@ int main(void)
     RUN_TEST(sold_out_item_is_refused);
     RUN_TEST(ok_without_selection_does_nothing);
     RUN_TEST(buttons_are_ignored_while_a_message_shows);
+    RUN_TEST(selection_clears_after_timeout);
+    RUN_TEST(selecting_again_restarts_the_selection_time);
+    RUN_TEST(idle_cash_returns_to_idle_and_keeps_credit);
+    RUN_TEST(coin_restarts_the_idle_time);
+    RUN_TEST(button_restarts_the_idle_time);
+    RUN_TEST(button_resumes_with_kept_credit_without_selecting);
+    RUN_TEST(coin_adds_to_kept_credit);
+    RUN_TEST(button_without_credit_stays_idle);
+    RUN_TEST(messages_disappear_after_their_time);
+    RUN_TEST(coin_during_a_message_counts_without_hiding_it);
     return UNITY_END();
 }
