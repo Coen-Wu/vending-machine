@@ -5,7 +5,7 @@ This file provides guidance to AI coding agents when working with code in this r
 Vending machine firmware for a PIC18F4520 (internal oscillator, 8 MHz), written in C99 for Microchip XC8. Two independent MPLAB X projects:
 
 - `vending_machine.X/`: the actual firmware.
-- `servo_test.X/`: a standalone single-file program for tuning the dispenser gates on hardware. Edit the parameters at the top of its `main.c` (`MODE`, `TEST_SLOT`, pulse widths), reflash, and carry the tuned values over to `vending_machine.X/servo.h` by hand. They share no code, and `servo_test` has per-slot open/closed widths while `servo.h` has a single value for all slots.
+- `servo_test.X/`: a standalone single-file program for tuning the dispenser gates on hardware. Edit the parameters at the top of its `main.c` (`MODE`, `TEST_SLOT`, pulse widths), reflash, and carry the tuned values over by hand: pulse widths to `vending_machine.X/servo.c`, step times to `servo.h`. They share no code, and they currently differ: `servo_test` still has the older dispense sequence, rear gate widths and step times.
 
 ## Build
 
@@ -35,7 +35,7 @@ make -C test test_button    # one test program
 - `test/unity/` is an unmodified copy of Unity v2.7.0; do not edit it.
 - Module statics persist within a test program; `setUp()`, which Unity runs before every test, must bring the module back to a known state.
 - To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
-- Servo tests use the constants from `servo.h`, so retuning the gates does not break them.
+- Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
 
 Not covered: `main.c` (hardware setup only), `isr.c`, and the `bt.c` stub. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
@@ -58,6 +58,8 @@ Exempt: things only the board can show (timing, interrupt races, wiring, gate tu
 Behaviour that spans modules:
 
 - Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in from CASH moves it into the account. Each coin is worth $10.
+- Each slot has a front gate (motors 0-3, CLOSED at rest) and a rear gate (motors 4-7, OPEN at rest). `servo_dispense(slot)` runs front OPEN, front CLOSED, rear CLOSED, rear OPEN. `servo_set()` takes a motor number, not a slot.
+- At power-on `servo_update()` starts one motor every `SERVO_START_MS` to limit the current. Until all eight run (about 4 s), `servo_busy()` is 1 and `servo_dispense()` refuses, but `servo_is_busy()` is 0.
 - Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes.
 - During `ST_SEND` the loop only runs `servo_update()`, so coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
 - Event functions (`read_button`, `sensor_coin_take`, `bt_login_event`, `bt_logout_event`) report each event once and consume it. The loop deliberately calls some of them just to discard stale events.
@@ -75,7 +77,7 @@ Constraints that follow from this:
 - `millis()` masks only low-priority interrupts and unconditionally re-enables them. Never call it from a high-priority ISR (it can read a half-updated tick) or before `interrupts_enable()`. `servo_set()` and `sensor_coin_take()` do the same with GIEH.
 - Keep high-priority ISRs very short; any delay there, or long GIEH-off sections in the main loop, shows up as servo jitter.
 - Time everything in the main loop with `millis()` and unsigned subtraction (`now - t0 >= X`), not `__delay_ms()`. Short LCD writes are the exception.
-- Servo PWM splits the 20 ms period into four 5 ms slots, one servo each, at 0.5 us per Timer1 tick.
+- Servo PWM splits the 20 ms period into eight 2.5 ms slots, one servo each, at 0.5 us per Timer1 tick. The widest pulse (2400 us) leaves only 100 us before the next slot, so `servo_isr()` has little room to grow.
 
 ### Pins
 
@@ -83,8 +85,9 @@ Constraints that follow from this:
 |---|---|
 | RB0 | Coin IR sensor, INT0, active low |
 | RB1 | Reserved for a future drop sensor (INT1, not enabled) |
-| RB2-RB5, RA4 | Item buttons 1-4, confirm (5); external resistors, active low |
-| RC0-RC3 | Servos for slots 1-4 |
+| RB2-RB5, RA4 | Item buttons 1-4, confirm (5); 3-pin button modules, active high |
+| RC0-RC3 | Front gate servos for slots 1-4 |
+| RA0-RA3 | Rear gate servos for slots 1-4 |
 | RC6/RC7 | HM-10 Bluetooth, EUSART 9600 8N1 |
 | RD0-RD3, RD4, RD5 | LCD 1602 D4-D7, RS, E (RW tied to GND, write only) |
 

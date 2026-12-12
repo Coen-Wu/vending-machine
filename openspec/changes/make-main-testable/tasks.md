@@ -30,6 +30,6 @@ One commit with the ticked tasks and the program size. Any fix these checks lead
 
 ## 4. Manual checks on the board
 
-- [ ] 4.1 Open the project in MPLAB X, build and flash it. Look for: `machine.c` in the project tree, no link errors, and the "Insert coin" screen after power-on.
-- [ ] 4.2 Buy one item from each slot with coins. Look for: the right gate opens and closes once, the screens and remaining credit are correct, and the servos do not jitter while idle or while the LCD updates.
+- [ ] 4.1 Open the project in MPLAB X, build and flash it. Look for: `machine.c` in the project tree, no link errors, the "Insert coin" screen after power-on, and the motors starting one at a time.
+- [ ] 4.2 Buy one item from each slot with coins. Look for: only the right slot moves, its front gate and then its rear gate open and close, one item drops, the screens and remaining credit are correct, and the servos do not jitter while idle or while the LCD updates.
 - [ ] 4.3 Leave a selection for 10 seconds and leave credit for 2 minutes. Look for: the selection clears, then the machine shows "Insert coin" with the credit still there.
