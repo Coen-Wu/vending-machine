@@ -1,10 +1,22 @@
 /*
- * servo_test - （PIC18F4520，內部 8 MHz）
+ * servo_test - 雙擋門出貨模擬（PIC18F4520，內部 8 MHz）
  *
- * 馬達訊號線：貨道 1~4 = RC0、RC1、RC2、RC3
+ * 每條貨道 2 顆馬達：
+ *   貨道     前擋門（下面）   後擋門（上面）
+ *    1         RC0             RA0
+ *    2         RC1             RA1
+ *    3         RC2             RA2
+ *    4         RC3             RA3
  * 馬達電源：5V 獨立供電，GND 要跟 PIC 共地
  *
- * 使用方式：只改下面「可調整參數」，重新燒錄，看擋桿動作。
+ * 出貨過程跟正式程式一樣（後擋門平常放行，商品排在前擋門前）：
+ *   1. 後擋門擋住，等 SERVO_REAR_MS    （擋住第 2 個商品）
+ *   2. 前擋門放行，等 SERVO_OPEN_MS    （第 1 個商品滑出）
+ *   3. 前擋門擋住，等 SERVO_CLOSE_MS
+ *   4. 後擋門放行，等 SERVO_RELEASE_MS （第 2 個商品滑到前擋門前）
+ *
+ * 使用方式：只改下面「可調整參數」，重新燒錄，看擋門動作。
+ * 調好的數字抄到 vending_machine.X 的 servo.c（脈寬）和 servo.h（時間）。
  */
 #pragma config OSC = INTIO67, FCMEN = OFF, IESO = OFF
 #pragma config PWRT = ON, BOREN = SBORDIS, BORV = 3
@@ -17,8 +29,9 @@
 /* ======================= 可調整參數 ======================= */
 
 /* 模式
- *   1 = 自動出貨：選定的貨道輪流 開門 -> 停留 -> 關門 -> 休息，一直重複
- *   2 = 置中：4 顆馬達都停在 CENTER_US，用來安裝舵角和擋桿
+ *   1 = 自動出貨：選定的貨道照出貨過程跑一次 -> 休息 -> 一直重複
+ *   2 = 置中：8 顆馬達都停在 CENTER_US，用來安裝舵角和擋門
+ *   3 = 待機位置：前擋門擋住、後擋門放行，不動，用來放商品、看排得好不好
  */
 #define MODE        1
 
@@ -28,18 +41,23 @@
 #define SERVO_MIN_US    500     /* 脈寬下限，約 0 度 */
 #define SERVO_MAX_US    2400    /* 脈寬上限，約 180 度 */
 
-/* 每個貨道的關門、開門脈寬（微秒），範圍 SERVO_MIN_US~SERVO_MAX_US
+/* 每顆馬達的擋住、放行脈寬（微秒），範圍 SERVO_MIN_US~SERVO_MAX_US
+ * 前 4 個 = 前擋門（貨道 1~4），後 4 個 = 後擋門（貨道 1~4）
  * 大約每 1 度 = 10 微秒；500 約 0 度，1450 約 90 度，2400 約 180 度 */
-const unsigned int SERVO_CLOSED_US[4] = {1000, 1000, 1000, 1000};
-const unsigned int SERVO_OPEN_US[4]   = {1500, 1500, 1500, 1500};
+const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400,  500,  500,  500,  500};
+const unsigned int SERVO_OPEN_US[8]   = {1000, 1000, 1000, 1000, 2000, 2000, 2000, 2000};
 
-#define SERVO_HOLD_MS   300     /* 開門停留時間：太長會掉兩個 */
-#define REST_MS         2000    /* 關門後休息多久再測下一次 */
+#define SERVO_REAR_MS       300     /* 後擋門擋住後，等它到位 */
+#define SERVO_OPEN_MS       500     /* 前擋門打開，讓第 1 個商品滑出 */
+#define SERVO_CLOSE_MS      300     /* 前擋門關上 */
+#define SERVO_RELEASE_MS    500     /* 後擋門打開，讓下一個商品滑到前擋門 */
+
+#define REST_MS         3000    /* 出貨完休息多久再測下一次 */
 #define CENTER_US       1450    /* 模式 2 用的置中位置（約 90 度） */
 
 /* ========================================================== */
 
-volatile unsigned int pulse_us[4];      /* 4 顆馬達目前的脈寬 */
+volatile unsigned int pulse_us[8];      /* 8 顆馬達目前的脈寬 */
 volatile unsigned char cur_slot = 0;    /* 現在輪到第幾顆 */
 volatile unsigned char pin_high = 0;    /* 腳位目前是高還是低 */
 
@@ -51,7 +69,7 @@ void tmr1_load(unsigned int us)
     TMR1L = (unsigned char)v;
 }
 
-/* Timer1 中斷：20 ms 分成 4 段，每段 5 ms 服務一顆馬達 */
+/* Timer1 中斷：20 ms 分成 8 段，每段 2.5 ms 服務一顆馬達 */
 void __interrupt() isr(void)
 {
     if (PIR1bits.TMR1IF) {
@@ -64,39 +82,52 @@ void __interrupt() isr(void)
             if (cur_slot == 1) LATCbits.LATC1 = 1;
             if (cur_slot == 2) LATCbits.LATC2 = 1;
             if (cur_slot == 3) LATCbits.LATC3 = 1;
+            if (cur_slot == 4) LATAbits.LATA0 = 1;
+            if (cur_slot == 5) LATAbits.LATA1 = 1;
+            if (cur_slot == 6) LATAbits.LATA2 = 1;
+            if (cur_slot == 7) LATAbits.LATA3 = 1;
             tmr1_load(p);
             pin_high = 1;
         } else {
-            /* 拉低這顆的腳，等這 5 ms 剩下的時間，換下一顆 */
+            /* 拉低這顆的腳，等這 2.5 ms 剩下的時間，換下一顆 */
             if (cur_slot == 0) LATCbits.LATC0 = 0;
             if (cur_slot == 1) LATCbits.LATC1 = 0;
             if (cur_slot == 2) LATCbits.LATC2 = 0;
             if (cur_slot == 3) LATCbits.LATC3 = 0;
-            tmr1_load(5000 - p);
+            if (cur_slot == 4) LATAbits.LATA0 = 0;
+            if (cur_slot == 5) LATAbits.LATA1 = 0;
+            if (cur_slot == 6) LATAbits.LATA2 = 0;
+            if (cur_slot == 7) LATAbits.LATA3 = 0;
+            tmr1_load(2500 - p);
             pin_high = 0;
             cur_slot++;
-            if (cur_slot == 4) cur_slot = 0;
+            if (cur_slot == 8) cur_slot = 0;
         }
     }
 }
 
-/* 改某顆馬達的脈寬（超出 500~2400 會被限制） */
-void servo_set(unsigned char slot, unsigned int us)
+/* 改某顆馬達（0~7）的脈寬（超出 500~2400 會被限制） */
+void servo_set(unsigned char motor, unsigned int us)
 {
     if (us < SERVO_MIN_US) us = SERVO_MIN_US;
     if (us > SERVO_MAX_US) us = SERVO_MAX_US;
     INTCONbits.GIE = 0;         /* 16 位元要寫兩次，不能被中斷讀到一半 */
-    pulse_us[slot] = us;
+    pulse_us[motor] = us;
     INTCONbits.GIE = 1;
 }
 
-/* 一個貨道出貨一次：開門 -> 停留 -> 關門 -> 休息 */
+/* 一個貨道（0~3）出貨一次，跟正式程式的 4 個步驟一樣 */
 void dispense(unsigned char slot)
 {
-    servo_set(slot, SERVO_OPEN_US[slot]);
-    __delay_ms(SERVO_HOLD_MS);
-    servo_set(slot, SERVO_CLOSED_US[slot]);
-    __delay_ms(REST_MS);
+    servo_set(slot + 4, SERVO_CLOSED_US[slot + 4]);     /* 1. 後擋門擋住 */
+    __delay_ms(SERVO_REAR_MS);
+    servo_set(slot, SERVO_OPEN_US[slot]);               /* 2. 前擋門放行 */
+    __delay_ms(SERVO_OPEN_MS);
+    servo_set(slot, SERVO_CLOSED_US[slot]);             /* 3. 前擋門擋住 */
+    __delay_ms(SERVO_CLOSE_MS);
+    servo_set(slot + 4, SERVO_OPEN_US[slot + 4]);       /* 4. 後擋門放行 */
+    __delay_ms(SERVO_RELEASE_MS);
+    __delay_ms(REST_MS);                                /* 休息，方便看下一次 */
 }
 
 void main(void)
@@ -104,16 +135,24 @@ void main(void)
     unsigned char i;
 
     OSCCON = 0x70;              /* 內部 8 MHz */
-    ADCON1 = 0x0F;              /* 全部數位 I/O */
+    ADCON1 = 0x0F;              /* 全部數位 I/O（RA0~RA3 原本是類比腳） */
+    CMCON  = 0x07;              /* 關閉比較器（也用到 RA0~RA3） */
 
-    /* RC0~RC3 設成輸出，先輸出 0 */
+    /* RC0~RC3、RA0~RA3 設成輸出，先輸出 0 */
     LATC  &= 0xF0;
     TRISC &= 0xF0;
+    LATA  &= 0xF0;
+    TRISA &= 0xF0;
 
-    /* 開機先全部關門（模式 2 則全部置中） */
+    /* 開機位置：前擋門擋住、後擋門放行（模式 2 則全部置中） */
     for (i = 0; i < 4; i++) {
-        if (MODE == 2) pulse_us[i] = CENTER_US;
-        else           pulse_us[i] = SERVO_CLOSED_US[i];
+        if (MODE == 2) {
+            pulse_us[i]     = CENTER_US;
+            pulse_us[i + 4] = CENTER_US;
+        } else {
+            pulse_us[i]     = SERVO_CLOSED_US[i];
+            pulse_us[i + 4] = SERVO_OPEN_US[i + 4];
+        }
     }
 
     /* Timer1：預除 1:1，每數一下 0.5 微秒 */
@@ -128,7 +167,7 @@ void main(void)
     __delay_ms(1000);           /* 開機等馬達轉到位 */
 
     while (1) {
-        if (MODE == 2) continue;            /* 置中模式：什麼都不做，維持角度 */
+        if (MODE != 1) continue;            /* 模式 2、3：什麼都不做，維持角度 */
 
         if (TEST_SLOT == 0) {
             for (i = 0; i < 4; i++) dispense(i);
