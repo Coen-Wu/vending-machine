@@ -4,10 +4,10 @@
 
 One commit for 1.1 to 1.4: the test cannot build without the module, and the MPLAB X project and `AGENTS.md` must match the move.
 
-- [ ] 1.1 Add `test/test_machine.c` with the fake LCD, Bluetooth and account functions, helpers to press buttons, insert coins and run passes for a number of milliseconds, and one test that the power-on screen is "Insert coin" / "or BT login". Add it to `test/Makefile` with `machine.c button.c sensor.c servo.c timer0.c`. Verify that `make -C test test_machine` fails only because the machine module does not exist.
-- [ ] 1.2 Create `machine.h` and `machine.c` by moving the state machine out of `main.c`, with only the four differences listed in `design.md`, and reduce `main.c` to setup plus the loop. Verify that `make -C test test_machine` passes and `git diff --color-moved` shows no other changed logic.
-- [ ] 1.3 Add `machine.h` and `machine.c` to `vending_machine.X/nbproject/configurations.xml`. Verify that both are listed and that the XC8 compile check in `AGENTS.md` gives only the two expected messages.
-- [ ] 1.4 Update `AGENTS.md`: the architecture section (what `main.c` and `machine.c` do, `machine_init()` after `interrupts_enable()`), the "Not covered" paragraph, and the test-first note about `main.c`. Verify that no remaining sentence places the state machine in `main.c`.
+- [x] 1.1 Add `test/test_machine.c` with the fake LCD, Bluetooth and account functions, helpers to press buttons, insert coins and run passes for a number of milliseconds, and one test that the power-on screen is "Insert coin" / "or BT login". Add it to `test/Makefile` with `machine.c button.c sensor.c servo.c timer0.c`. Verify that `make -C test test_machine` fails only because the machine module does not exist.
+- [x] 1.2 Create `machine.h` and `machine.c` by moving the state machine out of `main.c`, with only the four differences listed in `design.md`, and reduce `main.c` to setup plus the loop. Verify that `make -C test test_machine` passes and `git diff --color-moved` shows no other changed logic.
+- [x] 1.3 Add `machine.h` and `machine.c` to `vending_machine.X/nbproject/configurations.xml`. Verify that both are listed and that the XC8 compile check in `AGENTS.md` gives only the two expected messages.
+- [x] 1.4 Update `AGENTS.md`: the architecture section (what `main.c` and `machine.c` do, `machine_init()` after `interrupts_enable()`), the "Not covered" paragraph, and the test-first note about `main.c`. Verify that no remaining sentence places the state machine in `main.c`.
 
 ## 2. Cover current behaviour with tests
 

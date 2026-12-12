@@ -37,7 +37,7 @@ make -C test test_button    # one test program
 - To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
 - Servo tests use the constants from `servo.h`, so retuning the gates does not break them.
 
-Not covered: `main.c` (its logic sits inside `while (1)`), `isr.c`, and the `bt.c` stub. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
+Not covered: `main.c` (hardware setup only), `isr.c`, and the `bt.c` stub. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
 ### Test first
 
@@ -47,17 +47,17 @@ For any new behaviour or bug fix in firmware logic:
 2. Write the smallest change that makes it pass.
 3. Clean up with `make -C test` passing, then run the XC8 compile check above.
 
-If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. For logic inside `main.c`, first move it somewhere a test can call, without changing what it does.
+If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. Logic that a test cannot call, such as code in `main.c` or `isr.c`, must first be moved somewhere it can, without changing what it does.
 
 Exempt: things only the board can show (timing, interrupt races, wiring, gate tuning values) and `servo_test.X/`. Say what to check on the board instead.
 
 ## Architecture
 
-`main.c` is a non-blocking superloop around a four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`). Each peripheral module exposes an init function plus polled functions that the loop calls; modules never call back into `main.c`, except that `bt.c` is meant to use `machine_is_busy()` to answer `BUSY#` while dispensing. `vending_machine_state_diagram.png` shows the transitions, but the code is newer: there is no cancel or refund.
+`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` is meant to use `machine_is_busy()` to answer `BUSY#` while dispensing. `vending_machine_state_diagram.png` shows the transitions, but the code is newer: there is no cancel or refund.
 
 Behaviour that spans modules:
 
-- Cash `credit` lives in `main.c` RAM and survives a timeout back to IDLE. Logging in from CASH moves it into the account. Each coin is worth $10.
+- Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in from CASH moves it into the account. Each coin is worth $10.
 - Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes.
 - During `ST_SEND` the loop only runs `servo_update()`, so coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
 - Event functions (`read_button`, `sensor_coin_take`, `bt_login_event`, `bt_logout_event`) report each event once and consume it. The loop deliberately calls some of them just to discard stale events.
@@ -97,4 +97,4 @@ Config bits and `board_init()` in `config.h` are compiled only where `CONFIG_DEF
 - Commit titles follow Conventional Commits without a scope, at most 50 characters including the type: `fix: keep selection when a tick lands mid-pass`, not `fix(machine): ...`. Put details in the body.
 - `bt.c` and `account.c` are stubs owned by a teammate (林勁博); their headers are the agreed interface. Planned: UART command parsing and login/logout events in `bt.c`, and EEPROM accounts at 0x20-0xFF, created on first login, in `account.c`. For now login never fires.
 - Comments are in Traditional Chinese, and each module's `.c`/`.h` header comment documents its wiring and design reasons; keep them in sync with the code. LCD text is English ASCII, at most 16 characters per line (`char[17]` buffers for `sprintf`).
-- Item numbers are 1-4 in `main.c` selection (`sel`, 0 = none) and buttons, but servo slots and the `price`/`stock` arrays are 0-3.
+- Item numbers are 1-4 in `machine.c` selection (`sel`, 0 = none) and buttons, but servo slots and the `price`/`stock` arrays are 0-3.

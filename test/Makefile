@@ -7,11 +7,12 @@
 FW  := ../vending_machine.X
 OUT := ../build/test
 
-TESTS := test_account test_button test_lcd test_sensor test_servo test_timer0
+TESTS := test_account test_button test_lcd test_machine test_sensor test_servo test_timer0
 
 SRC_test_account := account.c
 SRC_test_button  := button.c timer0.c
 SRC_test_lcd     := lcd.c
+SRC_test_machine := machine.c button.c sensor.c servo.c timer0.c
 SRC_test_sensor  := sensor.c timer0.c
 SRC_test_servo   := servo.c timer0.c
 SRC_test_timer0  := timer0.c

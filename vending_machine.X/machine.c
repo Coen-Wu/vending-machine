@@ -1,0 +1,288 @@
+/*
+ * machine.c - 販賣機狀態機（12/7 版）
+ *
+ *   ST_IDLE    : 待機，還沒投幣也沒登入（可能有上一個人留下的 credit）
+ *   ST_CASH    : 現金模式，用機器上的 credit 選商品
+ *   ST_ACCOUNT : 帳戶模式（藍牙已登入），用帳戶餘額選商品
+ *   ST_SEND    : 已扣款，馬達出貨中
+ *
+ * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
+ * 全部非阻塞，計時一律用 millis()。
+ */
+#include "config.h"
+#include <stdio.h>
+#include "machine.h"
+#include "timer0.h"
+#include "servo.h"
+#include "sensor.h"
+#include "button.h"
+#include "lcd.h"
+#include "bt.h"
+#include "account.h"
+
+#define STOCK_FULL  5u              /* 開機時每個貨道的庫存 */
+static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
+static unsigned char stock[4];      /* 由 machine_init() 補滿 */
+
+typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND } state_t;
+
+static state_t  state;
+static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
+static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
+static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
+static unsigned char  send_slot;
+static unsigned long last_action;        /* 最後一次操作時間（2 分鐘逾時用） */
+static unsigned long sel_t0;             /* 選擇商品的時間（10 秒逾時用） */
+static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
+static unsigned long msg_t0;
+static unsigned int msg_ms;
+
+/* 目前模式下可用的錢 */
+static unsigned int available(void)
+{
+    return (state == ST_ACCOUNT) ? account_balance() : credit;
+}
+
+/* 依目前狀態畫 LCD 主畫面 */
+static void draw_screen(void)
+{
+    char l1[17], l2[17];
+
+    if (state == ST_SEND) {
+        lcd_show("Dispensing...", "Please wait");
+    } else if (state == ST_IDLE) {
+        if (credit > 0) {
+            sprintf(l2, "Credit $%u", credit);
+            lcd_show("Insert coin", l2);
+        } else {
+            lcd_show("Insert coin", "or BT login");
+        }
+    } else if (sel != 0) {                                  /* CASH / ACCOUNT 已選商品 */
+        sprintf(l1, "Item %u  $%u", sel, price[sel - 1]);
+        lcd_show(l1, "Press OK");
+    } else if (state == ST_CASH) {                          /* CASH 還沒選 */
+        sprintf(l1, "Cash $%u", credit);
+        lcd_show(l1, "Select item");
+    } else {                                                /* ACCOUNT 還沒選 */
+        sprintf(l1, "Account $%u", account_balance());
+        lcd_show(l1, "Select item");
+    }
+}
+
+/* 顯示暫時訊息 ms 毫秒，時間到自動回主畫面（不阻塞） */
+static void show_temp(const char *l1, const char *l2, unsigned int ms)
+{
+    lcd_show(l1, l2);
+    msg_active = 1;
+    msg_t0 = millis();
+    msg_ms = ms;
+}
+
+/* 切換狀態：清除選擇、重設計時並重畫 */
+static void enter(state_t s)
+{
+    state = s;
+    sel = 0;
+    last_action = millis();
+    msg_active = 0;
+    draw_screen();
+}
+
+/* 確認鍵：檢查庫存與金額，成功則扣款並出貨 */
+static void try_buy(void)
+{
+    char l1[17], l2[17];
+
+    if (stock[sel - 1] == 0) {
+        sprintf(l1, "Item %u sold out", sel);
+        sel = 0;
+        show_temp(l1, "Choose another", ERROR_SHOW_MS);
+        return;
+    }
+    if (available() < price[sel - 1]) {
+        sprintf(l2, "Need $%u", price[sel - 1]);
+        sel = 0;
+        show_temp("Not enough money", l2, ERROR_SHOW_MS);
+        return;
+    }
+    if (servo_busy(sel - 1)) {                  /* 正常不會發生：SEND 結束才回到這裡 */
+        sel = 0;
+        show_temp("Busy", "Try again", ERROR_SHOW_MS);
+        return;
+    }
+    /* 先扣款，成功才出貨；servo 已確認不忙，servo_dispense 一定成功 */
+    if (state == ST_ACCOUNT) {
+        if (!account_deduct(price[sel - 1])) {
+            sprintf(l2, "Need $%u", price[sel - 1]);
+            sel = 0;
+            show_temp("Not enough money", l2, ERROR_SHOW_MS);
+            return;
+        }
+    } else {
+        credit -= price[sel - 1];
+    }
+    (void)servo_dispense(sel - 1);
+    send_slot = sel - 1;
+    send_from = state;
+    enter(ST_SEND);
+}
+
+/* 商品鍵 / 確認鍵處理（CASH、ACCOUNT 共用） */
+static void handle_button(unsigned char b)
+{
+    if (b >= 1 && b <= 4) {
+        sel = b;
+        sel_t0 = last_action;
+        draw_screen();
+    } else if (b == 5 && sel != 0) {
+        try_buy();
+    }
+}
+
+/* BLE BUY is already paid: dispense it, or refund if it can't be. Returns 1 when state changed to ST_SEND. */
+static unsigned char handle_bt_purchase(void)
+{
+    char reply[24];
+    unsigned char item = bt_buy_event();
+    unsigned char sold_out;
+
+    if (item == 0) return 0;
+    last_action = millis();
+    sold_out = (stock[item - 1] == 0);
+    if (sold_out || !servo_dispense(item - 1)) {
+        account_add(price[item - 1]);
+        sprintf(reply, "REFUND,BAL=%u\r\n", account_balance());
+        bt_send(reply);
+        show_temp(sold_out ? "Sold out" : "Busy", "Refunded", ERROR_SHOW_MS);
+        return 0;
+    }
+    send_slot = item - 1;
+    send_from = ST_ACCOUNT;
+    enter(ST_SEND);
+    return 1;
+}
+
+/* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用（bt.c 以 extern 宣告後呼叫） */
+unsigned char machine_is_busy(void)
+{
+    return state == ST_SEND;
+}
+
+/* 回到剛開機的狀態：沒有額度、庫存補滿、待機 */
+void machine_init(void)
+{
+    unsigned char i;
+    for (i = 0; i < 4; i++) stock[i] = STOCK_FULL;
+    credit = 0;
+    enter(ST_IDLE);
+}
+
+/* 主迴圈的一圈 */
+void machine_step(void)
+{
+    unsigned long now;
+    unsigned char coins, btn;
+
+    servo_update();
+    bt_task();
+    now = millis();
+
+    /* 暫時訊息到時間就回主畫面 */
+    if (msg_active && now - msg_t0 >= msg_ms) {
+        msg_active = 0;
+        draw_screen();
+    }
+
+    /* SEND 期間不讀硬幣、按鈕、藍牙事件：留到出貨完成後再處理 */
+    if (state == ST_SEND) {
+        if (!servo_is_busy()) {
+            if (stock[send_slot] > 0) stock[send_slot]--;
+            if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
+            else enter(credit > 0 ? ST_CASH : ST_IDLE);
+            show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);
+        }
+        return;
+    }
+
+    coins = sensor_coin_take();
+    btn = read_button();
+    if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
+    if (state != ST_ACCOUNT) (void)bt_logout_event();   /* 丟掉未登入時的舊登出事件 */
+
+    switch (state) {
+    case ST_IDLE:
+        if (bt_login_event()) {
+            enter(ST_ACCOUNT);
+            account_add(credit);
+            credit = 0;
+            show_temp("Login OK", "", NOTICE_SHOW_MS);
+        } else if (coins) {
+            credit += (unsigned int)coins * 10u;
+            enter(ST_CASH);
+        } else if (btn != 0 && credit > 0) {
+            enter(ST_CASH);             /* 用留下的額度繼續買；這次按鍵不算選擇 */
+        }
+        break;
+
+    case ST_CASH:
+        if (bt_login_event()) {
+            char l2[17];
+            sprintf(l2, "Saved $%u", credit);
+            account_add(credit);
+            credit = 0;
+            enter(ST_ACCOUNT);
+            show_temp("Login OK", l2, NOTICE_SHOW_MS);
+            break;
+        }
+        if (coins) {
+            credit += (unsigned int)coins * 10u;
+            last_action = now;
+            if (!msg_active) draw_screen();
+        }
+        if (btn != 0) {
+            last_action = now;
+            handle_button(btn);
+        }
+        if (state != ST_CASH) break;    /* 已進入 SEND */
+        if (sel != 0 && now - sel_t0 >= SELECT_TIMEOUT_MS) {
+            sel = 0;
+            draw_screen();
+        }
+        if (now - last_action >= IDLE_TIMEOUT_MS) {
+            enter(ST_IDLE);             /* credit 保留 */
+        }
+        break;
+
+    case ST_ACCOUNT:
+        (void)bt_login_event();         /* 已登入：丟掉重複的登入事件 */
+        if (handle_bt_purchase()) break;
+        if (bt_balance_event()) {
+            last_action = now;
+            if (!msg_active) draw_screen();
+        }
+        if (bt_logout_event() || now - last_action >= IDLE_TIMEOUT_MS) {
+            account_logout();
+            enter(ST_IDLE);
+            show_temp("Logged out", "", NOTICE_SHOW_MS);
+            break;
+        }
+        if (coins) {
+            account_add((unsigned int)coins * 10u);
+            last_action = now;
+            if (!msg_active) draw_screen();
+        }
+        if (btn != 0) {
+            last_action = now;
+            handle_button(btn);
+        }
+        if (state != ST_ACCOUNT) break;
+        if (sel != 0 && now - sel_t0 >= SELECT_TIMEOUT_MS) {
+            sel = 0;
+            draw_screen();
+        }
+        break;
+
+    default:
+        break;
+    }
+}
