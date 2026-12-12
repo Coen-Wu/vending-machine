@@ -163,6 +163,20 @@ static void wait_error(void)
     run_ms(ERROR_SHOW_MS);
 }
 
+/* 藍牙登入成功；返回時顯示 Login OK */
+static void login(void)
+{
+    login_pending = 1;
+    run_ms(1);
+}
+
+/* 手機登出或斷線；返回時顯示 Logged out */
+static void logout(void)
+{
+    logout_pending = 1;
+    run_ms(1);
+}
+
 /* 剛開機的狀態，沒有按鈕按著、沒有剩下的硬幣或事件 */
 void setUp(void)
 {
@@ -416,6 +430,154 @@ static void coin_during_a_message_counts_without_hiding_it(void)
     ASSERT_SCREEN("Cash $20", "Select item");
 }
 
+/* ---- 帳戶 ---- */
+
+static void login_shows_account_balance(void)
+{
+    balance = 50;
+    login();
+    ASSERT_SCREEN("Login OK", "");
+    wait_notice();
+    ASSERT_SCREEN("Account $50", "Select item");
+}
+
+static void login_from_cash_moves_credit_into_account(void)
+{
+    balance = 50;
+    insert_coin();
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Saved $20");
+    TEST_ASSERT_EQUAL(70, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");    /* 機器上不能還留著這筆錢 */
+}
+
+/* 逾時回到待機後，留在機器上的額度也會存進帳戶 */
+static void login_from_idle_moves_kept_credit_into_account(void)
+{
+    balance = 50;
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    login();
+    ASSERT_SCREEN("Login OK", "");
+    TEST_ASSERT_EQUAL(60, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void coins_go_to_the_account_when_logged_in(void)
+{
+    login();
+    wait_notice();
+    insert_coin();
+    ASSERT_SCREEN("Account $10", "Select item");
+    TEST_ASSERT_EQUAL(10, balance);
+}
+
+static void purchase_takes_money_from_the_account(void)
+{
+    balance = 30;
+    login();
+    wait_notice();
+    buy(3);
+    TEST_ASSERT_EQUAL(10, balance);
+    TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
+    finish_dispensing();
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    wait_notice();
+    ASSERT_SCREEN("Account $10", "Select item");    /* 仍然是登入狀態 */
+}
+
+static void account_without_enough_money_is_refused(void)
+{
+    balance = 10;
+    login();
+    wait_notice();
+    buy(3);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    TEST_ASSERT_EQUAL(10, balance);
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+}
+
+static void logout_returns_to_idle(void)
+{
+    login();
+    wait_notice();
+    logout();
+    ASSERT_SCREEN("Logged out", "");
+    TEST_ASSERT_EQUAL(1, logout_count);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void idle_account_is_logged_out(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Account $0", "Select item");
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    ASSERT_SCREEN("Logged out", "");
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void coin_restarts_the_account_idle_time(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void button_restarts_the_account_idle_time(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    press(1);
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void account_selection_clears_after_timeout(void)
+{
+    login();
+    wait_notice();
+    press(1);
+    run_ms(SELECT_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    run_ms(1);
+    ASSERT_SCREEN("Account $0", "Select item");
+}
+
+static void logout_before_login_is_discarded(void)
+{
+    logout();                                       /* 還沒登入，例如手機剛斷線 */
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    login();
+    wait_notice();
+    ASSERT_SCREEN("Account $0", "Select item");
+    TEST_ASSERT_EQUAL(0, logout_count);
+}
+
+static void repeated_login_does_not_log_in_again_after_logout(void)
+{
+    login();
+    wait_notice();
+    login();
+    ASSERT_SCREEN("Account $0", "Select item");
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -440,5 +602,18 @@ int main(void)
     RUN_TEST(button_without_credit_stays_idle);
     RUN_TEST(messages_disappear_after_their_time);
     RUN_TEST(coin_during_a_message_counts_without_hiding_it);
+    RUN_TEST(login_shows_account_balance);
+    RUN_TEST(login_from_cash_moves_credit_into_account);
+    RUN_TEST(login_from_idle_moves_kept_credit_into_account);
+    RUN_TEST(coins_go_to_the_account_when_logged_in);
+    RUN_TEST(purchase_takes_money_from_the_account);
+    RUN_TEST(account_without_enough_money_is_refused);
+    RUN_TEST(logout_returns_to_idle);
+    RUN_TEST(idle_account_is_logged_out);
+    RUN_TEST(coin_restarts_the_account_idle_time);
+    RUN_TEST(button_restarts_the_account_idle_time);
+    RUN_TEST(account_selection_clears_after_timeout);
+    RUN_TEST(logout_before_login_is_discarded);
+    RUN_TEST(repeated_login_does_not_log_in_again_after_logout);
     return UNITY_END();
 }
