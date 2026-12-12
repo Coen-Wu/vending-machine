@@ -15,7 +15,7 @@ One commit per task, five in total.
 
 For each task, verify that the tests pass, then temporarily break the code they cover and confirm that they fail.
 
-- [ ] 2.1 Cash purchase: a coin adds $10 and shows the cash screen; selecting shows the item and price, and can be changed before OK; OK deducts the price and runs only that slot's servo; the machine returns to IDLE at zero credit and to CASH otherwise.
+- [x] 2.1 Cash purchase: a coin adds $10 and shows the cash screen; selecting shows the item and price, and can be changed before OK; OK deducts the price and runs only that slot's servo; the machine returns to IDLE at zero credit and to CASH otherwise.
 - [ ] 2.2 Refusals: not enough money and sold out (after five sales) show their messages, take no money and run no servo; OK without a selection does nothing; buttons are ignored while a message is showing.
 - [ ] 2.3 Timeouts: a selection clears after `SELECT_TIMEOUT_MS`; CASH returns to IDLE after `IDLE_TIMEOUT_MS` with the credit kept; a button then resumes CASH without selecting an item; a coin or button restarts the idle time; messages disappear after their display time. Check both sides of each limit.
 - [ ] 2.4 Account: login from CASH moves the credit into the account; login from IDLE leaves leftover credit on the machine (comment it as current behaviour); coins go to the account; a purchase deducts from the account and returns to ACCOUNT; logout and the idle timeout both log out; a logout event received before login is discarded.

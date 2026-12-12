@@ -128,6 +128,35 @@ static void insert_coin(void)
     TEST_ASSERT_EQUAL_STRING(l2, line2);    \
 } while (0)
 
+/* 正在出貨的貨道，bit 0~3 = 貨道 1~4 */
+static unsigned char busy_slots(void)
+{
+    unsigned char i, mask = 0;
+    for (i = 0; i < 4; i++) {
+        if (servo_busy(i)) mask |= 1u << i;
+    }
+    return mask;
+}
+
+/* 選商品並按確認 */
+static void buy(unsigned char item)
+{
+    press(item);
+    press(OK_BUTTON);
+}
+
+/* 出貨跑完，返回時剛好顯示 Thank you! */
+static void finish_dispensing(void)
+{
+    run_ms(DISPENSE_MS);
+}
+
+/* 等暫時訊息消失，回到主畫面 */
+static void wait_notice(void)
+{
+    run_ms(NOTICE_SHOW_MS);
+}
+
 /* 剛開機的狀態，沒有按鈕按著、沒有剩下的硬幣或事件 */
 void setUp(void)
 {
@@ -153,9 +182,88 @@ static void power_on_asks_for_coin_or_login(void)
     ASSERT_SCREEN("Insert coin", "or BT login");
 }
 
+/* ---- 現金購買 ---- */
+
+static void each_coin_adds_10(void)
+{
+    insert_coin();
+    ASSERT_SCREEN("Cash $10", "Select item");
+    insert_coin();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
+static void selecting_shows_item_and_price(void)
+{
+    insert_coin();
+    press(1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    press(2);
+    ASSERT_SCREEN("Item 2  $10", "Press OK");
+    press(3);
+    ASSERT_SCREEN("Item 3  $20", "Press OK");
+    press(4);
+    ASSERT_SCREEN("Item 4  $20", "Press OK");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());        /* 還沒按確認，不能出貨 */
+}
+
+static void last_selection_before_ok_is_bought(void)
+{
+    insert_coin();
+    insert_coin();
+    press(1);
+    buy(3);
+    TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
+}
+
+static void each_item_takes_its_price_and_runs_only_its_slot(void)
+{
+    static const char *const left[4] = {"Cash $20", "Cash $20", "Cash $10", "Cash $10"};
+    unsigned char item;
+    for (item = 1; item <= 4; item++) {
+        setUp();
+        insert_coin();
+        insert_coin();
+        insert_coin();
+        buy(item);
+        ASSERT_SCREEN("Dispensing...", "Please wait");
+        TEST_ASSERT_EQUAL_HEX8(1u << (item - 1), busy_slots());
+        finish_dispensing();
+        ASSERT_SCREEN("Thank you!", "Take your item");
+        TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+        wait_notice();
+        ASSERT_SCREEN(left[item - 1], "Select item");
+    }
+}
+
+static void remaining_credit_can_buy_again(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    finish_dispensing();
+    wait_notice();
+    buy(2);
+    TEST_ASSERT_EQUAL_HEX8(1u << 1, busy_slots());
+}
+
+static void spending_all_credit_returns_to_idle(void)
+{
+    insert_coin();
+    buy(1);
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(power_on_asks_for_coin_or_login);
+    RUN_TEST(each_coin_adds_10);
+    RUN_TEST(selecting_shows_item_and_price);
+    RUN_TEST(last_selection_before_ok_is_bought);
+    RUN_TEST(each_item_takes_its_price_and_runs_only_its_slot);
+    RUN_TEST(remaining_credit_can_buy_again);
+    RUN_TEST(spending_all_credit_returns_to_idle);
     return UNITY_END();
 }
