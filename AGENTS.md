@@ -9,7 +9,7 @@ Vending machine firmware for a PIC18F4520 (internal oscillator, 8 MHz), written 
 
 ## Build
 
-The projects are normally built and flashed from MPLAB X (XC8 v4.00, PICkit 4). There are no automated tests or linter; behaviour is verified on the board.
+The projects are normally built and flashed from MPLAB X (XC8 v4.00, PICkit 4). There is no linter.
 
 The committed `nbproject/Makefile-*.mk` files are generated on Windows (`SHELL=cmd.exe`, `C:\` paths), so plain `make` does not work on macOS/Linux. To check that the code compiles from the command line on macOS, run from the repo root:
 
@@ -20,6 +20,24 @@ mkdir -p build/cli && (cd build/cli && /Applications/microchip/xc8/v4.00/bin/xc8
 Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Two messages are expected for `vending_machine`: `tmr1_load` duplicated (advisory 1510) and `machine_is_busy` never called (520, until `bt.c` is implemented).
 
 A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry.
+
+## Tests
+
+Unit tests in `test/` use Unity (ThrowTheSwitch). They compile the firmware modules with the computer's own C compiler and run there, without XC8 or the board:
+
+```bash
+make -C test                # all tests
+make -C test test_button    # one test program
+```
+
+- `test/fake/xc.h` replaces `<xc.h>`: registers are plain variables and nothing happens by itself, so tests set pins and call the `*_isr()` functions directly. Add registers there when a module needs a new one.
+- `advance_ms()` in `test/clock.h` moves time by calling `timer0_isr()`, so modules run against the real `millis()`.
+- `test/unity/` is an unmodified copy of Unity v2.7.0; do not edit it.
+- Module statics persist within a test program; `setUp()`, which Unity runs before every test, must bring the module back to a known state.
+- To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
+- Servo tests use the constants from `servo.h`, so retuning the gates does not break them.
+
+Not covered: `main.c` (its logic sits inside `while (1)`), `isr.c`, and the `bt.c` stub. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
 ## Architecture
 

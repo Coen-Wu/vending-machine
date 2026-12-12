@@ -1,0 +1,36 @@
+# 在電腦上執行的單元測試（不需要 XC8 或板子）
+#   make -C test                 全部測試
+#   make -C test test_button     只跑一支
+# 測試框架是 Unity v2.7.0（unity/，從官方原封不動複製，不要修改）。
+# 新增 test_xxx.c 時，在 TESTS 加上名稱，並用 SRC_test_xxx 列出要一起編譯的韌體檔案。
+
+FW  := ../vending_machine.X
+OUT := ../build/test
+
+TESTS := test_account test_button test_lcd test_sensor test_servo test_timer0
+
+SRC_test_account := account.c
+SRC_test_button  := button.c timer0.c
+SRC_test_lcd     := lcd.c
+SRC_test_sensor  := sensor.c timer0.c
+SRC_test_servo   := servo.c timer0.c
+SRC_test_timer0  := timer0.c
+
+CFLAGS := -std=c99 -Wall -Wextra -g -Ifake -Iunity -I. -I$(FW)
+
+.PHONY: all $(TESTS)
+
+# 某支測試失敗時仍跑完其他的，最後才回報失敗
+all:
+	@fail=0; for t in $(TESTS); do $(MAKE) --no-print-directory $$t || fail=1; done; \
+	if [ $$fail = 0 ]; then echo "ALL PASSED"; else echo "SOME TESTS FAILED"; exit 1; fi
+
+$(TESTS): %: $(OUT)/%
+	@echo "== $@"
+	@$(OUT)/$@
+
+# 任何標頭檔改了就重新編譯，檔案很少，不用細分相依
+.SECONDEXPANSION:
+$(OUT)/%: %.c $$(addprefix $(FW)/,$$(SRC_$$*)) fake/fake_regs.c unity/unity.c $(wildcard $(FW)/*.h *.h fake/*.h unity/*.h) Makefile
+	@mkdir -p $(OUT)
+	@$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
