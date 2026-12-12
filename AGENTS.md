@@ -39,6 +39,18 @@ make -C test test_button    # one test program
 
 Not covered: `main.c` (its logic sits inside `while (1)`), `isr.c`, and the `bt.c` stub. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
+### Test first
+
+For any new behaviour or bug fix in firmware logic:
+
+1. Write a test in `test/` for the wanted behaviour, run it, and check that it fails for the expected reason. For a bug, the test must reproduce the bug.
+2. Write the smallest change that makes it pass.
+3. Clean up with `make -C test` passing, then run the XC8 compile check above.
+
+If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. For logic inside `main.c`, first move it somewhere a test can call, without changing what it does.
+
+Exempt: things only the board can show (timing, interrupt races, wiring, gate tuning values) and `servo_test.X/`. Say what to check on the board instead.
+
 ## Architecture
 
 `main.c` is a non-blocking superloop around a four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`). Each peripheral module exposes an init function plus polled functions that the loop calls; modules never call back into `main.c`, except that `bt.c` is meant to use `machine_is_busy()` to answer `BUSY#` while dispensing. `vending_machine_state_diagram.png` shows the transitions, but the code is newer: there is no cancel or refund.

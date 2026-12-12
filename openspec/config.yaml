@@ -18,6 +18,11 @@ schema: spec-driven
 #       - Always state what is out of scope
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
+rules:
+  tasks:
+    - "Test first: for each change to firmware logic, put a task that writes a failing test in test/ before the task that implements it"
+    - "End with tasks to run `make -C test` and the XC8 compile check from AGENTS.md"
+    - "List behaviour only the board can show (timing, interrupts, wiring, gate tuning) as separate manual check tasks that say what to look for"
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.
@@ -30,3 +35,8 @@ schema: spec-driven
 #     archive:
 #       guidance:
 #         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - "Follow the Test first section of AGENTS.md: run each new test and see it fail for the expected reason before implementing"
+      - "Leave manual board check tasks unchecked until the user says they have done them"
