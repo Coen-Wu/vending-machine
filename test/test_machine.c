@@ -157,6 +157,12 @@ static void wait_notice(void)
     run_ms(NOTICE_SHOW_MS);
 }
 
+/* 等錯誤訊息消失，回到主畫面 */
+static void wait_error(void)
+{
+    run_ms(ERROR_SHOW_MS);
+}
+
 /* 剛開機的狀態，沒有按鈕按著、沒有剩下的硬幣或事件 */
 void setUp(void)
 {
@@ -255,6 +261,57 @@ static void spending_all_credit_returns_to_idle(void)
     ASSERT_SCREEN("Insert coin", "or BT login");
 }
 
+/* ---- 不能買的情況 ---- */
+
+static void not_enough_money_is_refused(void)
+{
+    insert_coin();
+    buy(3);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");       /* 沒扣錢，選擇已清除 */
+}
+
+static void sold_out_item_is_refused(void)
+{
+    int i;
+    for (i = 0; i < 5; i++) {
+        insert_coin();
+        buy(1);
+        TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+        finish_dispensing();
+        wait_notice();
+    }
+    insert_coin();
+    buy(1);
+    ASSERT_SCREEN("Item 1 sold out", "Choose another");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");
+
+    buy(2);                                         /* 其他貨道不受影響 */
+    TEST_ASSERT_EQUAL_HEX8(1u << 1, busy_slots());
+}
+
+static void ok_without_selection_does_nothing(void)
+{
+    insert_coin();
+    press(OK_BUTTON);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+}
+
+static void buttons_are_ignored_while_a_message_shows(void)
+{
+    insert_coin();
+    buy(3);
+    press(1);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");       /* 剛剛按的不會事後才算 */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -265,5 +322,9 @@ int main(void)
     RUN_TEST(each_item_takes_its_price_and_runs_only_its_slot);
     RUN_TEST(remaining_credit_can_buy_again);
     RUN_TEST(spending_all_credit_returns_to_idle);
+    RUN_TEST(not_enough_money_is_refused);
+    RUN_TEST(sold_out_item_is_refused);
+    RUN_TEST(ok_without_selection_does_nothing);
+    RUN_TEST(buttons_are_ignored_while_a_message_shows);
     return UNITY_END();
 }
