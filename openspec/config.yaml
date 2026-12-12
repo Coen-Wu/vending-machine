@@ -21,6 +21,7 @@ schema: spec-driven
 rules:
   tasks:
     - "Test first: for each change to firmware logic, put a task that writes a failing test in test/ before the task that implements it"
+    - "Split the work into steps that each make one small commit, and say under each task group where the commits go"
     - "End with tasks to run `make -C test` and the XC8 compile check from AGENTS.md"
     - "List behaviour only the board can show (timing, interrupts, wiring, gate tuning) as separate manual check tasks that say what to look for"
 
@@ -40,4 +41,5 @@ operations:
     guidance:
       - "Once the user decides to implement a change, commit its planning artifacts on their own before writing any code. That decision covers this commit, so do not ask again. Until then, leave draft artifacts uncommitted unless the user asks"
       - "Follow the Test first section of AGENTS.md: run each new test and see it fail for the expected reason before implementing"
+      - "Commit in small steps as the work goes, never the whole change in one commit. Each commit covers one step, includes its tests, docs and ticked tasks, and passes `make -C test`. Deciding to implement covers these commits, so do not ask for each one"
       - "Leave manual board check tasks unchecked until the user says they have done them"
