@@ -1,7 +1,7 @@
 /*
  * button.c - 按鈕
  * 商品鍵 RB2~RB5 回傳 1~4，確認鍵 RA4 回傳 5，沒按回傳 0。
- * 外接電阻，按下時讀到 0（如果實際接法按下是 1，把下面 read_raw() 裡的 0 改成 1）。
+ * 三腳按鈕模組（VCC、GND、OUT），按下時 OUT 輸出 1。
  * 防彈跳：讀到的按鈕連續 30 ms 不變才算數，用 millis() 計時，不用 delay。
  * 按一下只回報一次：按住不放之後都回傳 0，放開再按才算下一次。
  */
@@ -26,11 +26,11 @@ void buttons_init(void)
 /* 讀現在按著哪顆（還沒防彈跳）；同時按多顆回傳編號最小的 */
 static unsigned char read_raw(void)
 {
-    if (PORTBbits.RB2 == 0) return 1;
-    if (PORTBbits.RB3 == 0) return 2;
-    if (PORTBbits.RB4 == 0) return 3;
-    if (PORTBbits.RB5 == 0) return 4;
-    if (PORTAbits.RA4 == 0) return 5;
+    if (PORTBbits.RB2 == 1) return 1;
+    if (PORTBbits.RB3 == 1) return 2;
+    if (PORTBbits.RB4 == 1) return 3;
+    if (PORTBbits.RB5 == 1) return 4;
+    if (PORTAbits.RA4 == 1) return 5;
     return 0;
 }
 
