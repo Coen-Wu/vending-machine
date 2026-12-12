@@ -17,6 +17,15 @@ static void set_button(unsigned char b, unsigned char pressed)
     if (b == 5) PORTAbits.RA4 = level;
 }
 
+/* 改變第 b 顆按鈕並等到穩定，回傳 read_button() 的結果；穩定前必須回傳 0 */
+static unsigned char change(unsigned char b, unsigned char pressed)
+{
+    set_button(b, pressed);
+    TEST_ASSERT_EQUAL(0, read_button());
+    advance_ms(DEBOUNCE_MS);
+    return read_button();
+}
+
 /* 全部放開並等到穩定 */
 void setUp(void)
 {
@@ -114,6 +123,35 @@ static void two_buttons_report_the_lowest(void)
     TEST_ASSERT_EQUAL(2, read_button());
 }
 
+static void held_button_is_not_reported_again(void)
+{
+    TEST_ASSERT_EQUAL(5, change(5, 1));
+    TEST_ASSERT_EQUAL(1, change(1, 1));
+    TEST_ASSERT_EQUAL(0, change(1, 0));     /* 5 一直按著，不算新的一次 */
+    TEST_ASSERT_EQUAL(0, change(5, 0));
+}
+
+static void held_button_does_not_block_others(void)
+{
+    TEST_ASSERT_EQUAL(1, change(1, 1));
+    TEST_ASSERT_EQUAL(5, change(5, 1));
+    TEST_ASSERT_EQUAL(0, change(5, 0));
+    TEST_ASSERT_EQUAL(5, change(5, 1));     /* 1 還按著，5 放開再按算第二次 */
+}
+
+static void buttons_pressed_together_report_only_the_lowest(void)
+{
+    set_button(4, 1);
+    (void)read_button();
+    advance_ms(DEBOUNCE_MS - 1);            /* 相隔不到 30 ms 也算一起按 */
+    TEST_ASSERT_EQUAL(2, change(2, 1));
+    advance_ms(DEBOUNCE_MS);
+    TEST_ASSERT_EQUAL(0, read_button());
+    TEST_ASSERT_EQUAL(0, change(2, 0));     /* 4 被忽略，放開 2 也不會補報 */
+    TEST_ASSERT_EQUAL(0, change(4, 0));
+    TEST_ASSERT_EQUAL(4, change(4, 1));     /* 放開再按才算 */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -124,5 +162,8 @@ int main(void)
     RUN_TEST(holding_reports_only_once);
     RUN_TEST(release_is_silent_and_allows_next_press);
     RUN_TEST(two_buttons_report_the_lowest);
+    RUN_TEST(held_button_is_not_reported_again);
+    RUN_TEST(held_button_does_not_block_others);
+    RUN_TEST(buttons_pressed_together_report_only_the_lowest);
     return UNITY_END();
 }

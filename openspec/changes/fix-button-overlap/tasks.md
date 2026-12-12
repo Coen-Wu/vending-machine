@@ -4,9 +4,9 @@
 
 One commit for 1.1 to 1.3: the new tests fail until the fix is in.
 
-- [ ] 1.1 Add tests to `test/test_button.c`: hold OK and tap item 1 (5, then 1, then nothing on release); hold item 1 and press OK (5 is reported); two buttons pressed together report the lowest once and the other not at all, also after the lowest is released. Verify with `make -C test test_button` that they fail because the held button is reported again or OK is not reported, and that the existing tests still pass.
-- [ ] 1.2 Add tests to `test/test_machine.c`: with enough credit, holding OK and tapping item 1 leaves "Item 1  $10" / "Press OK" on the screen, with no servo running and no money taken; holding item 1 and pressing OK buys item 1. Verify that both fail for the same reasons.
-- [ ] 1.3 Change `button.c` to keep a bit per button as described in `design.md`, and update its header comment, including what happens when presses overlap. Verify that `make -C test` passes without changes to the existing tests.
+- [x] 1.1 Add tests to `test/test_button.c`: hold OK and tap item 1 (5, then 1, then nothing on release); hold item 1 and press OK (5 is reported); two buttons pressed together report the lowest once and the other not at all, also after the lowest is released. Verify with `make -C test test_button` that they fail because the held button is reported again or OK is not reported, and that the existing tests still pass.
+- [x] 1.2 Add tests to `test/test_machine.c`: with enough credit, holding OK and tapping item 1 leaves "Item 1  $10" / "Press OK" on the screen, with no servo running and no money taken; holding item 1 and pressing OK buys item 1. Verify that both fail for the same reasons.
+- [x] 1.3 Change `button.c` to keep a bit per button as described in `design.md`, and update its header comment, including what happens when presses overlap. Verify that `make -C test` passes without changes to the existing tests.
 
 ## 2. Record the wiring
 
