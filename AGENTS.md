@@ -53,7 +53,7 @@ Exempt: things only the board can show (timing, interrupt races, wiring, gate tu
 
 ## Architecture
 
-`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` is meant to use `machine_is_busy()` to answer `BUSY#` while dispensing. `vending_machine_state_diagram.png` shows the transitions, but the code is newer: there is no cancel or refund.
+`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` is meant to use `machine_is_busy()` to answer `BUSY#` while dispensing. There is no cancel or refund. `README.md` has a Mermaid diagram of the transitions; update it when they change.
 
 Behaviour that spans modules:
 
