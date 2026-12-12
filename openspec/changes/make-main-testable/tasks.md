@@ -25,8 +25,8 @@ For each task, verify that the tests pass, then temporarily break the code they 
 
 One commit with the ticked tasks and the program size. Any fix these checks lead to gets its own commit first.
 
-- [ ] 3.1 Run `make -C test` and verify that every test program passes.
-- [ ] 3.2 Run the XC8 compile check from `AGENTS.md` and verify that it succeeds with only the expected messages. Note the program size next to the size before the change (6084 bytes).
+- [x] 3.1 Run `make -C test` and verify that every test program passes.
+- [x] 3.2 Run the XC8 compile check from `AGENTS.md` and verify that it succeeds with only the expected messages. Note the program size next to the size before the change (6084 bytes). Result: 6096 bytes, 12 more.
 
 ## 4. Manual checks on the board
 
