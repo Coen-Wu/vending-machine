@@ -37,7 +37,7 @@ static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
 static unsigned char  send_slot;
-static unsigned long last_action;        /* 最後一次操作時間（60 秒逾時用） */
+static unsigned long last_action;        /* 最後一次操作時間（2 分鐘逾時用） */
 static unsigned long sel_t0;             /* 選擇商品的時間（10 秒逾時用） */
 static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
 static unsigned long msg_t0;
@@ -138,7 +138,7 @@ static void handle_button(unsigned char b)
 {
     if (b >= 1 && b <= 4) {
         sel = b;
-        sel_t0 = millis();
+        sel_t0 = last_action;
         draw_screen();
     } else if (b == 5 && sel != 0) {
         try_buy();
