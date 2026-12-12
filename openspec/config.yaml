@@ -19,6 +19,8 @@ schema: spec-driven
 #     tasks:
 #       - Break tasks into chunks of max 2 hours
 rules:
+  design:
+    - "Use a Mermaid diagram when states, message order or data flow are easier to follow as a picture than as text. Skip it for simple changes, and keep labels short so they do not overlap"
   tasks:
     - "Test first: for each change to firmware logic, put a task that writes a failing test in test/ before the task that implements it"
     - "Split the work into steps that each make one small commit, and say under each task group where the commits go"
