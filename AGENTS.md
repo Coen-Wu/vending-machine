@@ -94,6 +94,7 @@ Config bits and `board_init()` in `config.h` are compiled only where `CONFIG_DEF
 
 ## Status and conventions
 
+- Commit titles follow Conventional Commits without a scope, at most 50 characters including the type: `fix: keep selection when a tick lands mid-pass`, not `fix(machine): ...`. Put details in the body.
 - `bt.c` and `account.c` are stubs owned by a teammate (林勁博); their headers are the agreed interface. Planned: UART command parsing and login/logout events in `bt.c`, and EEPROM accounts at 0x20-0xFF, created on first login, in `account.c`. For now login never fires.
 - Comments are in Traditional Chinese, and each module's `.c`/`.h` header comment documents its wiring and design reasons; keep them in sync with the code. LCD text is English ASCII, at most 16 characters per line (`char[17]` buffers for `sprintf`).
 - Item numbers are 1-4 in `main.c` selection (`sel`, 0 = none) and buttons, but servo slots and the `price`/`stock` arrays are 0-3.
