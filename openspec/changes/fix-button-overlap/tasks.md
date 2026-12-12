@@ -18,8 +18,8 @@ One commit.
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
 
-- [ ] 3.1 Run `make -C test` and verify that every test program passes.
-- [ ] 3.2 Run the XC8 compile check from `AGENTS.md` and verify that it succeeds with only the two expected messages.
+- [x] 3.1 Run `make -C test` and verify that every test program passes.
+- [x] 3.2 Run the XC8 compile check from `AGENTS.md` and verify that it succeeds with only the two expected messages. Result: 6872 bytes, 20 more than before the change.
 
 ## 4. Manual checks on the board
 
