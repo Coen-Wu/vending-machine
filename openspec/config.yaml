@@ -38,6 +38,6 @@ rules:
 operations:
   apply:
     guidance:
-      - "Before implementing, check that the change's planning artifacts are committed. If not, commit them on their own first, so the plan and the code stay in separate commits"
+      - "Once the user decides to implement a change, commit its planning artifacts on their own before writing any code. That decision covers this commit, so do not ask again. Until then, leave draft artifacts uncommitted unless the user asks"
       - "Follow the Test first section of AGENTS.md: run each new test and see it fail for the expected reason before implementing"
       - "Leave manual board check tasks unchecked until the user says they have done them"
