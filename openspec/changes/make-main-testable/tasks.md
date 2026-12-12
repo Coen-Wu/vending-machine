@@ -19,7 +19,7 @@ For each task, verify that the tests pass, then temporarily break the code they 
 - [x] 2.2 Refusals: not enough money and sold out (after five sales) show their messages, take no money and run no servo; OK without a selection does nothing; buttons are ignored while a message is showing.
 - [x] 2.3 Timeouts: a selection clears after `SELECT_TIMEOUT_MS`; CASH returns to IDLE after `IDLE_TIMEOUT_MS` with the credit kept; a button then resumes CASH without selecting an item; a coin or button restarts the idle time; messages disappear after their display time. Check both sides of each limit.
 - [x] 2.4 Account: login from CASH moves the credit into the account; login from IDLE leaves leftover credit on the machine (comment it as current behaviour); coins go to the account; a purchase deducts from the account and returns to ACCOUNT; logout and the idle timeout both log out; a logout event received before login is discarded.
-- [ ] 2.5 Dispensing: a button pressed and released has no effect; one coin inserted is counted afterwards and a second is lost (comment it as a known limit); login and logout events wait until it ends; `machine_is_busy()` is 1 only while dispensing.
+- [x] 2.5 Dispensing: a button pressed and released has no effect; one coin inserted is counted afterwards and a second is lost (comment it as a known limit); login and logout events wait until it ends; `machine_is_busy()` is 1 only while dispensing.
 
 ## 3. Final checks
 

@@ -578,6 +578,78 @@ static void repeated_login_does_not_log_in_again_after_logout(void)
     ASSERT_SCREEN("Insert coin", "or BT login");
 }
 
+/* ---- 出貨中：硬幣、按鈕、藍牙事件都等出貨完成才處理 ---- */
+
+static void busy_only_while_dispensing(void)
+{
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+    insert_coin();
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+    buy(1);
+    TEST_ASSERT_EQUAL(1, machine_is_busy());
+    run_ms(DISPENSE_MS - 1);
+    TEST_ASSERT_EQUAL(1, machine_is_busy());
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    run_ms(1);
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+}
+
+static void buttons_while_dispensing_do_not_buy_again(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    buy(2);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+/* 已知限制：出貨中 INT0 不會重新打開，所以只有第一枚會算，第二枚會漏掉（見 sensor.c） */
+static void only_first_coin_counts_while_dispensing(void)
+{
+    insert_coin();
+    buy(1);
+    coin_edge();
+    run_ms(2 * LOCKOUT_MS);
+    coin_edge();
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void login_waits_until_dispensing_ends(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    login_pending = 1;
+    run_ms(DISPENSE_MS - 1);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL(0, balance);
+    run_ms(2);
+    ASSERT_SCREEN("Login OK", "Saved $10");
+    TEST_ASSERT_EQUAL(10, balance);
+}
+
+static void logout_waits_until_dispensing_ends(void)
+{
+    balance = 10;
+    login();
+    wait_notice();
+    buy(1);
+    logout_pending = 1;
+    run_ms(DISPENSE_MS - 1);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(2);
+    ASSERT_SCREEN("Logged out", "");
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -615,5 +687,10 @@ int main(void)
     RUN_TEST(account_selection_clears_after_timeout);
     RUN_TEST(logout_before_login_is_discarded);
     RUN_TEST(repeated_login_does_not_log_in_again_after_logout);
+    RUN_TEST(busy_only_while_dispensing);
+    RUN_TEST(buttons_while_dispensing_do_not_buy_again);
+    RUN_TEST(only_first_coin_counts_while_dispensing);
+    RUN_TEST(login_waits_until_dispensing_ends);
+    RUN_TEST(logout_waits_until_dispensing_ends);
     return UNITY_END();
 }
