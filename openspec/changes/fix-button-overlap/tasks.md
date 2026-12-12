@@ -12,7 +12,7 @@ One commit for 1.1 to 1.3: the new tests fail until the fix is in.
 
 One commit.
 
-- [ ] 2.1 Extend the wiring section of `README.md` (in Traditional Chinese, like the rest): the module name and model, where VCC, GND and OUT go, that no extra resistor is needed, and that "high when pressed" has not been measured yet, with the multimeter check from `design.md`. Verify that the pins and level agree with `button.c` and the pin table in `AGENTS.md`.
+- [x] 2.1 Extend the wiring section of `README.md` (in Traditional Chinese, like the rest): the module name and model, where VCC, GND and OUT go, that no extra resistor is needed, and that "high when pressed" has not been measured yet, with the multimeter check from `design.md`. Verify that the pins and level agree with `button.c` and the pin table in `AGENTS.md`.
 
 ## 3. Final checks
 
