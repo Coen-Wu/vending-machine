@@ -49,50 +49,36 @@ static unsigned int available(void)
     return (state == ST_ACCOUNT) ? account_balance() : credit;
 }
 
-/* 依目前狀態重畫 LCD 主畫面 */
+/* 依目前狀態畫 LCD 主畫面 */
 static void draw_screen(void)
 {
     char l1[17], l2[17];
 
-    lcd_clear();
-    switch (state) {
-    case ST_IDLE:
-        lcd_print_line(0, "Insert coin");
+    if (state == ST_SEND) {
+        lcd_show("Dispensing...", "Please wait");
+    } else if (state == ST_IDLE) {
         if (credit > 0) {
             sprintf(l2, "Credit $%u", credit);
-            lcd_print_line(1, l2);
+            lcd_show("Insert coin", l2);
         } else {
-            lcd_print_line(1, "or BT login");
+            lcd_show("Insert coin", "or BT login");
         }
-        break;
-
-    case ST_CASH:
-    case ST_ACCOUNT:
-        if (sel == 0) {
-            if (state == ST_CASH) sprintf(l1, "Credit $%u", credit);
-            else                  sprintf(l1, "Balance $%u", account_balance());
-            lcd_print_line(0, l1);
-            lcd_print_line(1, "Select 1-4");
-        } else {
-            sprintf(l1, "Item %u $%u", sel, price[sel - 1]);
-            lcd_print_line(0, l1);
-            lcd_print_line(1, "Press OK");
-        }
-        break;
-
-    case ST_SEND:
-        lcd_print_line(0, "Dispensing...");
-        lcd_print_line(1, "");
-        break;
+    } else if (sel != 0) {                                  /* CASH / ACCOUNT 已選商品 */
+        sprintf(l1, "Item %u  $%u", sel, price[sel - 1]);
+        lcd_show(l1, "Press OK");
+    } else if (state == ST_CASH) {                          /* CASH 還沒選 */
+        sprintf(l1, "Cash $%u", credit);
+        lcd_show(l1, "Select item");
+    } else {                                                /* ACCOUNT 還沒選 */
+        sprintf(l1, "Account $%u", account_balance());
+        lcd_show(l1, "Select item");
     }
 }
 
-/* 顯示暫時訊息 ms 毫秒，時間到自動重畫主畫面（不阻塞） */
+/* 顯示暫時訊息 ms 毫秒，時間到自動回主畫面（不阻塞） */
 static void show_temp(const char *l1, const char *l2, unsigned int ms)
 {
-    lcd_clear();
-    lcd_print_line(0, l1);
-    lcd_print_line(1, l2);
+    lcd_show(l1, l2);
     msg_active = 1;
     msg_t0 = millis();
     msg_ms = ms;
@@ -111,14 +97,18 @@ static void enter(state_t s)
 /* 確認鍵：檢查庫存與金額，成功則扣款並出貨 */
 static void try_buy(void)
 {
+    char l1[17], l2[17];
+
     if (stock[sel - 1] == 0) {
+        sprintf(l1, "Item %u sold out", sel);
         sel = 0;
-        show_temp("Sold out", "", ERROR_SHOW_MS);
+        show_temp(l1, "Choose another", ERROR_SHOW_MS);
         return;
     }
     if (available() < price[sel - 1]) {
+        sprintf(l2, "Need $%u", price[sel - 1]);
         sel = 0;
-        show_temp("Not enough money", "", ERROR_SHOW_MS);
+        show_temp("Not enough money", l2, ERROR_SHOW_MS);
         return;
     }
     if (servo_busy(sel - 1)) {                  /* 正常不會發生：SEND 結束才回到這裡 */
@@ -129,8 +119,9 @@ static void try_buy(void)
     /* 先扣款，成功才出貨；servo 已確認不忙，servo_dispense 一定成功 */
     if (state == ST_ACCOUNT) {
         if (!account_deduct(price[sel - 1])) {
+            sprintf(l2, "Need $%u", price[sel - 1]);
             sel = 0;
-            show_temp("Not enough money", "", ERROR_SHOW_MS);
+            show_temp("Not enough money", l2, ERROR_SHOW_MS);
             return;
         }
     } else {
@@ -194,6 +185,7 @@ void main(void)
                 if (stock[send_slot] > 0) stock[send_slot]--;
                 if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
                 else enter(credit > 0 ? ST_CASH : ST_IDLE);
+                show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);
             }
             continue;
         }
@@ -207,6 +199,7 @@ void main(void)
         case ST_IDLE:
             if (bt_login_event()) {
                 enter(ST_ACCOUNT);
+                show_temp("Login OK", "", NOTICE_SHOW_MS);
             } else if (coins) {
                 credit += (unsigned int)coins * 10u;
                 enter(ST_CASH);
@@ -249,6 +242,7 @@ void main(void)
             if (bt_logout_event() || now - last_action >= IDLE_TIMEOUT_MS) {
                 account_logout();
                 enter(ST_IDLE);
+                show_temp("Logged out", "", NOTICE_SHOW_MS);
                 break;
             }
             if (coins) {

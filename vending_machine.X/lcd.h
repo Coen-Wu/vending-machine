@@ -1,10 +1,11 @@
-/* lcd.h - LCD 1602，4-bit，RD0..RD5（負責：Chenghan） */
+/* lcd.h - LCD 1602，4-bit 模式
+ * 接線：RD0~RD3 -> D4~D7，RD4 -> RS，RD5 -> E，RW 接 GND */
 #ifndef LCD_H
 #define LCD_H
 
+/* 開機初始化，只呼叫一次（約 50 ms） */
 void lcd_init(void);
-void lcd_clear(void);
-/* row 0/1；超過 16 字截斷，不足補空白；主迴圈會頻繁呼叫，不可長時間 delay */
-void lcd_print_line(unsigned char row, const char *s);
+/* 顯示兩行字：每行不足 16 格補空白、超過截斷，所以會直接蓋掉舊畫面（約 1.5 ms） */
+void lcd_show(const char *line1, const char *line2);
 
 #endif
