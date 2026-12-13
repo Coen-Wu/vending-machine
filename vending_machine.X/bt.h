@@ -1,13 +1,35 @@
-/* bt.h - HM-10 藍牙，EUSART RC6/RC7，9600 8N1（負責：林勁博） */
+/*
+ * bt.h - HM-10 BLE bridge on EUSART (RC6 TX, RC7 RX), 9600 8N1
+ *
+ * Protocol: one line per command, '\n' terminated, case-insensitive. Replies end in "\r\n".
+ *   LOGIN,<name>,<pin>   OK,BAL=<n> | ERR
+ *   BUY,<item>           OK,BAL=<n> | ERR | BUSY (machine_is_busy())
+ *   ADD,<amount>         OK,BAL=<n> | ERR
+ *   BAL                  OK,BAL=<n> | ERR
+ *   LOGOUT               OK
+ * Phone disconnect (HM-10 "OK+LOST") logs out.
+ *
+ * Requires from main.c: unsigned char machine_is_busy(void);
+ */
 #ifndef BT_H
 #define BT_H
 
-void    bt_init(void);
-/* 由 isr.c 低優先 ISR 在 RCIF 時呼叫；必須很短 */
-void    bt_rx_isr(void);
-/* 登入成功事件，只回報一次 */
+/* Call before interrupts_enable(). Blocks 300 ms for HM-10 boot. Also calls account_init(). */
+void bt_init(void);
+
+/* Call from the low-priority ISR when RCIF is set. */
+void bt_rx_isr(void);
+
+/* Call every main-loop iteration. Non-blocking. */
+void bt_task(void);
+
+/* Events: each returns its value once, then clears. */
 unsigned char bt_login_event(void);
-/* 手機斷線或送 LOGOUT，只回報一次 */
 unsigned char bt_logout_event(void);
+unsigned char bt_buy_event(void);       /* item 1..4 already paid for; main must dispense */
+unsigned char bt_balance_event(void);   /* balance changed via BLE */
+
+/* Queue text to the phone. Non-blocking; excess is dropped when the buffer is full. */
+void bt_send(const char *s);
 
 #endif
