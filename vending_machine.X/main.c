@@ -27,7 +27,7 @@
 #define ERROR_SHOW_MS       1500u   /* 錯誤訊息顯示時間 */
 #define NOTICE_SHOW_MS      1500u   /* 一般提示（例如已存入帳戶）顯示時間 */
 
-static const unsigned int price[4] = {10, 10, 20, 20};
+static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static unsigned char stock[4] = {5, 5, 5, 5};
 
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND } state_t;
@@ -145,6 +145,29 @@ static void handle_button(unsigned char b)
     }
 }
 
+/* BLE BUY is already paid: dispense it, or refund if it can't be. Returns 1 when state changed to ST_SEND. */
+static unsigned char handle_bt_purchase(void)
+{
+    char reply[24];
+    unsigned char item = bt_buy_event();
+    unsigned char sold_out;
+
+    if (item == 0) return 0;
+    last_action = millis();
+    sold_out = (stock[item - 1] == 0);
+    if (sold_out || !servo_dispense(item - 1)) {
+        account_add(price[item - 1]);
+        sprintf(reply, "REFUND,BAL=%u\r\n", account_balance());
+        bt_send(reply);
+        show_temp(sold_out ? "Sold out" : "Busy", "Refunded", ERROR_SHOW_MS);
+        return 0;
+    }
+    send_slot = item - 1;
+    send_from = ST_ACCOUNT;
+    enter(ST_SEND);
+    return 1;
+}
+
 /* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用（bt.c 以 extern 宣告後呼叫） */
 unsigned char machine_is_busy(void)
 {
@@ -171,6 +194,7 @@ void main(void)
         unsigned char coins, btn;
 
         servo_update();
+        bt_task();
         now = millis();
 
         /* 暫時訊息到時間就回主畫面 */
@@ -239,6 +263,11 @@ void main(void)
 
         case ST_ACCOUNT:
             (void)bt_login_event();         /* 已登入：丟掉重複的登入事件 */
+            if (handle_bt_purchase()) break;
+            if (bt_balance_event()) {
+                last_action = now;
+                if (!msg_active) draw_screen();
+            }
             if (bt_logout_event() || now - last_action >= IDLE_TIMEOUT_MS) {
                 account_logout();
                 enter(ST_IDLE);
