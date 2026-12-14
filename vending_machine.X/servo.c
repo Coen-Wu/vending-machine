@@ -11,11 +11,13 @@
  * servo_isr 加上進出中斷約 60~80 個週期，夠用。
  * 投幣中斷剛好同時發生時，那一次脈寬會多幾 us（不到 1 度），馬達看不出來。
  *
- * 出貨（後擋門平常放行，商品排在前擋門前）：
- *   1. 後擋門擋住，擋住第 2 個商品
- *   2. 前擋門放行，第 1 個商品滑出
- *   3. 前擋門擋住
- *   4. 後擋門放行，第 2 個商品滑到前擋門前
+ * 出貨（順序、脈寬、時間都跟 servo_test 實測的一樣）：
+ *   1. 前擋門 -> OPEN，第 1 個商品滑出
+ *   2. 前擋門 -> CLOSED
+ *   3. 後擋門 -> CLOSED
+ *   4. 後擋門 -> OPEN
+ * 平常前擋門停在 CLOSED，後擋門停在 OPEN。
+ * 開機時一顆一顆啟動，避免 8 顆同時動太耗電。
  */
 #include "config.h"
 #include "servo.h"
@@ -24,12 +26,12 @@
 #define SLOT_US         2500u
 #define US_TO_TICKS(u)  ((unsigned int)((u) * 2u))
 
-/* 每顆馬達的擋住／放行脈寬（us），可個別微調
+/* 每顆馬達的 CLOSED／OPEN 脈寬（us），可個別微調，數字跟 servo_test 一樣
  * 馬達 0~3 = 前擋門（下面），4~7 = 後擋門（上面） */
-static const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400,  500,  500,  500,  500};
-static const unsigned int SERVO_OPEN_US[8]   = {1000, 1000, 1000, 1000, 2000, 2000, 2000, 2000};
+static const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400, 2000, 2000, 2000, 2000};
+static const unsigned int SERVO_OPEN_US[8]   = {1000, 1000, 1000, 1000,  500,  500,  500,  500};
 
-typedef enum { DS_IDLE, DS_REAR, DS_OPEN, DS_CLOSE, DS_RELEASE } disp_state_t;
+typedef enum { DS_IDLE, DS_OPEN, DS_CLOSE, DS_REAR, DS_RELEASE } disp_state_t;
 
 static volatile unsigned int pulse_us[8];
 static volatile unsigned char  cur_slot = 0;
@@ -37,6 +39,9 @@ static volatile unsigned char  pin_high = 0;
 
 static disp_state_t disp_state[4];
 static unsigned long     disp_t0[4];
+
+static unsigned char started = 0;       /* 開機已啟動幾顆馬達，8 = 全部完成 */
+static unsigned long start_t0 = 0;      /* 上一顆啟動的時間 */
 
 /* 寫入 Timer1 使其在 ticks 個 tick 後溢位 */
 static void tmr1_load(unsigned int ticks)
@@ -55,8 +60,8 @@ void servo_init(void)
     LATA  &= 0xF0;              /* RA0~RA3 輸出 0，RA4（確認鍵）不動 */
     TRISA &= 0xF0;              /* RA0~RA3 設成輸出 */
     for (i = 0; i < 4; i++) {
-        pulse_us[i]     = SERVO_CLOSED_US[i];       /* 前擋門擋住 */
-        pulse_us[i + 4] = SERVO_OPEN_US[i + 4];     /* 後擋門放行 */
+        pulse_us[i]     = 0;        /* 0 = 還不送訊號，由 servo_update() 一顆一顆啟動 */
+        pulse_us[i + 4] = 0;
         disp_state[i] = DS_IDLE;
     }
     cur_slot = 0;
@@ -82,13 +87,13 @@ void servo_set(unsigned char motor, unsigned int us)
     INTCONbits.GIEH = 1;
 }
 
-/* 啟動出貨：後擋門先擋住，之後交給 servo_update() */
+/* 啟動出貨：前擋門先打開，之後交給 servo_update() */
 unsigned char servo_dispense(unsigned char slot)
 {
-    if (slot >= 4 || disp_state[slot] != DS_IDLE) return 0;
-    servo_set(slot + 4, SERVO_CLOSED_US[slot + 4]);
+    if (slot >= 4 || servo_busy(slot)) return 0;
+    servo_set(slot, SERVO_OPEN_US[slot]);
     disp_t0[slot] = millis();
-    disp_state[slot] = DS_REAR;
+    disp_state[slot] = DS_OPEN;
     return 1;
 }
 
@@ -96,6 +101,7 @@ unsigned char servo_dispense(unsigned char slot)
 unsigned char servo_busy(unsigned char slot)
 {
     if (slot >= 4) return 0;
+    if (started < 8) return 1;          /* 開機還沒啟動完，先不能出貨 */
     return disp_state[slot] != DS_IDLE;
 }
 
@@ -114,30 +120,39 @@ void servo_update(void)
 {
     unsigned char i;
     unsigned long now = millis();
+
+    /* 開機：每隔 SERVO_START_MS 啟動一顆 */
+    if (started < 8 && now - start_t0 >= SERVO_START_MS) {
+        if (started < 4) servo_set(started, SERVO_CLOSED_US[started]);  /* 前擋門 CLOSED */
+        else             servo_set(started, SERVO_OPEN_US[started]);    /* 後擋門 OPEN */
+        started++;
+        start_t0 = now;
+    }
+
     for (i = 0; i < 4; i++) {
         switch (disp_state[i]) {
-        case DS_REAR:       /* 後擋門到位 -> 前擋門放行 */
-            if (now - disp_t0[i] >= SERVO_REAR_MS) {
-                servo_set(i, SERVO_OPEN_US[i]);
-                disp_t0[i] = now;
-                disp_state[i] = DS_OPEN;
-            }
-            break;
-        case DS_OPEN:       /* 商品滑出 -> 前擋門擋住 */
+        case DS_OPEN:       /* 商品滑出 -> 前擋門 CLOSED */
             if (now - disp_t0[i] >= SERVO_OPEN_MS) {
                 servo_set(i, SERVO_CLOSED_US[i]);
                 disp_t0[i] = now;
                 disp_state[i] = DS_CLOSE;
             }
             break;
-        case DS_CLOSE:      /* 前擋門到位 -> 後擋門放行 */
+        case DS_CLOSE:      /* 前擋門到位 -> 後擋門 CLOSED */
             if (now - disp_t0[i] >= SERVO_CLOSE_MS) {
+                servo_set(i + 4, SERVO_CLOSED_US[i + 4]);
+                disp_t0[i] = now;
+                disp_state[i] = DS_REAR;
+            }
+            break;
+        case DS_REAR:       /* 後擋門到位 -> 後擋門 OPEN */
+            if (now - disp_t0[i] >= SERVO_REAR_MS) {
                 servo_set(i + 4, SERVO_OPEN_US[i + 4]);
                 disp_t0[i] = now;
                 disp_state[i] = DS_RELEASE;
             }
             break;
-        case DS_RELEASE:    /* 下一個商品排好 -> 完成 */
+        case DS_RELEASE:    /* 後擋門到位 -> 完成 */
             if (now - disp_t0[i] >= SERVO_RELEASE_MS) {
                 disp_state[i] = DS_IDLE;
             }
@@ -155,7 +170,12 @@ void servo_isr(void)
 
     PIR1bits.TMR1IF = 0;
 
-    if (pin_high == 0) {
+    if (pin_high == 0 && p == 0) {
+        /* 這顆還沒啟動：腳位保持低電位，直接等下一個時槽 */
+        tmr1_load(US_TO_TICKS(SLOT_US));
+        cur_slot++;
+        if (cur_slot == 8) cur_slot = 0;
+    } else if (pin_high == 0) {
         /* 時槽開始：拉高這顆的腳，過 p 微秒再進來 */
         if (cur_slot == 0) LATCbits.LATC0 = 1;
         if (cur_slot == 1) LATCbits.LATC1 = 1;
