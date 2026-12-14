@@ -5,7 +5,7 @@
  * 所以帳戶改成 EEPROM、藍牙寫好之後，這裡的測試不用改。
  * 只檢查客人看得到的結果（畫面、金額、哪個貨道在出貨），不看 machine.c 的內部變數。
  *
- * 時間只在兩次 machine_step() 之間前進。
+ * 時間只在兩次 machine_step() 之間前進，除非測試設定 tick_mid_pass。
  */
 #include <stdio.h>
 #include <xc.h>
@@ -35,6 +35,7 @@ void lcd_show(const char *l1, const char *l2)
 
 /* ---- 假的藍牙：測試設成 1 代表有一個事件，讀走就清掉 ---- */
 static unsigned char login_pending, logout_pending;
+static unsigned char tick_mid_pass;     /* 1 = 這一圈讀完時間之後，再多過 1 ms */
 
 unsigned char bt_login_event(void)
 {
@@ -46,6 +47,7 @@ unsigned char bt_login_event(void)
 unsigned char bt_logout_event(void)
 {
     unsigned char e = logout_pending;
+    if (tick_mid_pass) advance_ms(1);   /* machine_step() 在處理按鈕前會呼叫這裡 */
     logout_pending = 0;
     return e;
 }
@@ -188,7 +190,7 @@ void setUp(void)
     run_ms(8 * SERVO_START_MS);         /* 等馬達都啟動，按鈕和投幣模組也回到穩定狀態 */
     sensor_init();
 
-    login_pending = logout_pending = 0;
+    login_pending = logout_pending = tick_mid_pass = 0;
     balance = logout_count = 0;
     machine_init();
 }
@@ -327,6 +329,15 @@ static void buttons_are_ignored_while_a_message_shows(void)
 }
 
 /* ---- 逾時 ---- */
+
+/* 以前選擇時間可能比這一圈的 now 晚 1 ms，相減變成很大的數，選擇馬上被清掉 */
+static void tick_during_the_pass_keeps_the_selection(void)
+{
+    insert_coin();
+    tick_mid_pass = 1;
+    press(1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+}
 
 static void selection_clears_after_timeout(void)
 {
@@ -664,6 +675,7 @@ int main(void)
     RUN_TEST(sold_out_item_is_refused);
     RUN_TEST(ok_without_selection_does_nothing);
     RUN_TEST(buttons_are_ignored_while_a_message_shows);
+    RUN_TEST(tick_during_the_pass_keeps_the_selection);
     RUN_TEST(selection_clears_after_timeout);
     RUN_TEST(selecting_again_restarts_the_selection_time);
     RUN_TEST(idle_cash_returns_to_idle_and_keeps_credit);
