@@ -97,6 +97,29 @@ static void do_logout(void)
     }
 }
 
+static void cmd_register(char *args)
+{
+    char *pin = split_at_comma(args);
+    unsigned char result = (pin == 0) ? ACC_REG_BAD_FORMAT : account_register(args, pin);
+
+    switch (result) {
+    case ACC_REG_OK:
+        login_event = 1;
+        balance_event = 1;
+        reply_balance();
+        break;
+    case ACC_REG_NAME_TAKEN:
+        reply("ERR,TAKEN");
+        break;
+    case ACC_REG_FULL:
+        reply("ERR,FULL");
+        break;
+    default:
+        reply("ERR");
+        break;
+    }
+}
+
 static void cmd_login(char *args)
 {
     char *pin = split_at_comma(args);
@@ -138,7 +161,8 @@ static void cmd_add(const char *args)
 
 static void run_command(void)
 {
-    if (strncmp(line, "LOGIN,", 6) == 0)      cmd_login(&line[6]);
+    if (strncmp(line, "REG,", 4) == 0)        cmd_register(&line[4]);
+    else if (strncmp(line, "LOGIN,", 6) == 0) cmd_login(&line[6]);
     else if (strncmp(line, "BUY,", 4) == 0)   cmd_buy(&line[4]);
     else if (strncmp(line, "ADD,", 4) == 0)   cmd_add(&line[4]);
     else if (strcmp(line, "BAL") == 0) {

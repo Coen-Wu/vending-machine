@@ -3,7 +3,8 @@
  *
  * EEPROM layout
  *   0x20            init mark (EE_INIT_MARK)
- *   0x30 + 16 * i   account i: name[8] (0-padded), pin[4], balance low, balance high
+ *   0x30 + 16 * i   slot i (0..7): name[8] (0-padded), pin[4], balance low, balance high, 2 unused
+ *                   name[0] == 0 marks an empty slot
  *
  * [off-syllabus] Data EEPROM: PIC18F4520 datasheet DS39631, chapter 7
  */
@@ -11,18 +12,15 @@
 #include "account.h"
 
 #define EE_INIT_MARK_ADDR   0x20
-#define EE_INIT_MARK        0xA6    /* change to force re-writing the defaults */
+#define EE_INIT_MARK        0xA7    /* layout v2 (registration); change to wipe all accounts */
 #define EE_ACCOUNT_BASE     0x30
 #define EE_ACCOUNT_SIZE     16
 #define EE_NAME_OFFSET      0
 #define EE_PIN_OFFSET       8
 #define EE_BALANCE_OFFSET   12
 
+#define EMPTY_SLOT_MARK     0x00
 #define NO_ACCOUNT          0xFF
-
-static const char default_name[ACC_COUNT][ACC_NAME_LEN + 1] = { "COEN", "BILL", "GUEST" };
-static const char default_pin[ACC_COUNT][ACC_PIN_LEN + 1]   = { "1234", "5678", "0000" };
-static const unsigned int default_balance[ACC_COUNT]        = { 100u,   50u,    0u };
 
 static unsigned char current_account = NO_ACCOUNT;
 static unsigned int  current_balance;
@@ -58,9 +56,15 @@ static void ee_write(unsigned char addr, unsigned char data)
     EECON1bits.WREN = 0;
 }
 
-static unsigned char account_addr(unsigned char index)
+static unsigned char account_addr(unsigned char slot)
 {
-    return (unsigned char)(EE_ACCOUNT_BASE + index * EE_ACCOUNT_SIZE);
+    return (unsigned char)(EE_ACCOUNT_BASE + slot * EE_ACCOUNT_SIZE);
+}
+
+static unsigned char slot_used(unsigned char slot)
+{
+    unsigned char first = ee_read(account_addr(slot) + EE_NAME_OFFSET);
+    return first != EMPTY_SLOT_MARK && first != 0xFF;
 }
 
 /* EEPROM field of `len` bytes equals string s (field is 0-padded) */
@@ -76,6 +80,41 @@ static unsigned char ee_field_equals(unsigned char addr, const char *s, unsigned
     return string_ended || s[len] == '\0';
 }
 
+/* Writes s 0-padded to `len` bytes, starting at index `from`. */
+static void ee_write_padded(unsigned char addr, const char *s, unsigned char from, unsigned char len)
+{
+    unsigned char i, c, string_ended = 0;
+
+    for (i = 0; i < len; i++) {
+        c = string_ended ? '\0' : (unsigned char)s[i];
+        if (c == '\0') string_ended = 1;
+        if (i >= from) ee_write(addr + i, c);
+    }
+}
+
+static unsigned char is_valid_name(const char *s)
+{
+    unsigned char len = 0;
+    while (*s) {
+        if (len >= ACC_NAME_LEN) return 0;
+        if (!((*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9'))) return 0;
+        len++;
+        s++;
+    }
+    return len > 0;
+}
+
+static unsigned char is_valid_pin(const char *s)
+{
+    unsigned char len = 0;
+    while (*s) {
+        if (len >= ACC_PIN_LEN || *s < '0' || *s > '9') return 0;
+        len++;
+        s++;
+    }
+    return len == ACC_PIN_LEN;
+}
+
 static void save_balance(void)
 {
     unsigned char addr = account_addr(current_account) + EE_BALANCE_OFFSET;
@@ -83,36 +122,75 @@ static void save_balance(void)
     ee_write(addr + 1, (unsigned char)(current_balance >> 8));
 }
 
+static void load_account(unsigned char slot)
+{
+    unsigned char i, base = account_addr(slot);
+
+    current_account = slot;
+    current_balance = ((unsigned int)ee_read(base + EE_BALANCE_OFFSET + 1) << 8)
+                      | ee_read(base + EE_BALANCE_OFFSET);
+    for (i = 0; i < ACC_NAME_LEN; i++) current_name[i] = (char)ee_read(base + EE_NAME_OFFSET + i);
+    current_name[ACC_NAME_LEN] = '\0';
+}
+
 void account_init(void)
 {
-    unsigned char i, j, base;
+    unsigned char slot;
 
     current_account = NO_ACCOUNT;
     if (ee_read(EE_INIT_MARK_ADDR) == EE_INIT_MARK) return;
 
-    for (i = 0; i < ACC_COUNT; i++) {
-        base = account_addr(i);
-        for (j = 0; j < ACC_NAME_LEN; j++) ee_write(base + EE_NAME_OFFSET + j, default_name[i][j]);
-        for (j = 0; j < ACC_PIN_LEN; j++)  ee_write(base + EE_PIN_OFFSET + j, default_pin[i][j]);
-        ee_write(base + EE_BALANCE_OFFSET, (unsigned char)(default_balance[i] & 0xFF));
-        ee_write(base + EE_BALANCE_OFFSET + 1, (unsigned char)(default_balance[i] >> 8));
+    for (slot = 0; slot < ACC_MAX_ACCOUNTS; slot++) {
+        ee_write(account_addr(slot) + EE_NAME_OFFSET, EMPTY_SLOT_MARK);
     }
     ee_write(EE_INIT_MARK_ADDR, EE_INIT_MARK);  /* last, so an interrupted init reruns */
 }
 
+unsigned char account_register(const char *name, const char *pin)
+{
+    unsigned char slot, base, free_slot = NO_ACCOUNT;
+
+    if (!is_valid_name(name) || !is_valid_pin(pin)) return ACC_REG_BAD_FORMAT;
+
+    for (slot = 0; slot < ACC_MAX_ACCOUNTS; slot++) {
+        if (!slot_used(slot)) {
+            if (free_slot == NO_ACCOUNT) free_slot = slot;
+        } else if (ee_field_equals(account_addr(slot) + EE_NAME_OFFSET, name, ACC_NAME_LEN)) {
+            return ACC_REG_NAME_TAKEN;
+        }
+    }
+    if (free_slot == NO_ACCOUNT) return ACC_REG_FULL;
+
+    base = account_addr(free_slot);
+    ee_write_padded(base + EE_NAME_OFFSET, name, 1, ACC_NAME_LEN);
+    ee_write_padded(base + EE_PIN_OFFSET, pin, 0, ACC_PIN_LEN);
+    ee_write(base + EE_BALANCE_OFFSET, 0);
+    ee_write(base + EE_BALANCE_OFFSET + 1, 0);
+    ee_write(base + EE_NAME_OFFSET, (unsigned char)name[0]);   /* last: slot counts as used only when complete */
+
+    load_account(free_slot);
+    return ACC_REG_OK;
+}
+
+unsigned char account_count(void)
+{
+    unsigned char slot, n = 0;
+    for (slot = 0; slot < ACC_MAX_ACCOUNTS; slot++) {
+        if (slot_used(slot)) n++;
+    }
+    return n;
+}
+
 unsigned char account_login(const char *name, const char *pin)
 {
-    unsigned char i, j, base;
+    unsigned char slot, base;
 
-    for (i = 0; i < ACC_COUNT; i++) {
-        base = account_addr(i);
+    for (slot = 0; slot < ACC_MAX_ACCOUNTS; slot++) {
+        if (!slot_used(slot)) continue;
+        base = account_addr(slot);
         if (ee_field_equals(base + EE_NAME_OFFSET, name, ACC_NAME_LEN)
                 && ee_field_equals(base + EE_PIN_OFFSET, pin, ACC_PIN_LEN)) {
-            current_account = i;
-            current_balance = ((unsigned int)ee_read(base + EE_BALANCE_OFFSET + 1) << 8)
-                              | ee_read(base + EE_BALANCE_OFFSET);
-            for (j = 0; j < ACC_NAME_LEN; j++) current_name[j] = (char)ee_read(base + EE_NAME_OFFSET + j);
-            current_name[ACC_NAME_LEN] = '\0';
+            load_account(slot);
             return 1;
         }
     }

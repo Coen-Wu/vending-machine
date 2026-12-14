@@ -2,6 +2,8 @@
  * bt.h - HM-10 BLE bridge on EUSART (RC6 TX, RC7 RX), 9600 8N1
  *
  * Protocol: one line per command, '\n' terminated, case-insensitive. Replies end in "\r\n".
+ *   REG,<name>,<pin>     OK,BAL=0 (registered and logged in) | ERR,TAKEN | ERR,FULL | ERR
+ *                        name 1..8 letters/digits, pin 4 digits, at most 8 accounts
  *   LOGIN,<name>,<pin>   OK,BAL=<n> | ERR
  *   BUY,<item>           OK,BAL=<n> | ERR | BUSY (machine_is_busy())
  *   ADD,<amount>         OK,BAL=<n> | ERR

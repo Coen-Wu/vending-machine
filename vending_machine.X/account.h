@@ -1,6 +1,6 @@
 /*
- * account.h - user accounts (name, PIN, balance) stored in data EEPROM 0x20..0xFF
- * Main-loop only: balance changes write EEPROM (~4 ms per byte).
+ * account.h - user accounts (name, PIN, balance) stored in data EEPROM 0x20..0xAF
+ * Main-loop only: registration and balance changes write EEPROM (~4 ms per byte).
  */
 #ifndef ACCOUNT_H
 #define ACCOUNT_H
@@ -11,13 +11,23 @@
 #define PRICE_ITEM3     20u
 #define PRICE_ITEM4     20u
 
-#define ACC_COUNT       3       /* defaults in account.c */
-#define ACC_NAME_LEN    8
-#define ACC_PIN_LEN     4
-#define ACC_BAL_MAX     9999u
+#define ACC_MAX_ACCOUNTS    8
+#define ACC_NAME_LEN        8       /* 1..8 of A-Z, 0-9 */
+#define ACC_PIN_LEN         4       /* exactly 4 digits */
+#define ACC_BAL_MAX         9999u
 
-/* Writes the default accounts if EEPROM is blank. Called by bt_init(). */
+/* account_register() results */
+#define ACC_REG_OK          0
+#define ACC_REG_BAD_FORMAT  1
+#define ACC_REG_NAME_TAKEN  2
+#define ACC_REG_FULL        3
+
+/* Clears all accounts if EEPROM is blank or holds an older layout. Called by bt_init(). */
 void account_init(void);
+
+/* Creates an account with balance 0 and logs into it. Returns ACC_REG_*. No deletion exists. */
+unsigned char account_register(const char *name, const char *pin);
+unsigned char account_count(void);
 
 /* 1 = logged in (replaces any current login); 0 = wrong name/PIN, state unchanged */
 unsigned char account_login(const char *name, const char *pin);
