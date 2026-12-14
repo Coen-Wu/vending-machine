@@ -17,7 +17,7 @@ The committed `nbproject/Makefile-*.mk` files are generated on Windows (`SHELL=c
 mkdir -p build/cli && (cd build/cli && /Applications/microchip/xc8/v4.00/bin/xc8-cc -mcpu=18F4520 -mdfp=/Applications/microchip/mplabx/v6.20/packs/Microchip/PIC18Fxxxx_DFP/1.6.159/xc8 -std=c99 -O0 -mwarn=-3 -o vending_machine.elf ../../vending_machine.X/*.c)
 ```
 
-Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Two messages are expected for `vending_machine`: `tmr1_load` duplicated (advisory 1510) and `machine_is_busy` never called (520, until `bt.c` is implemented).
+Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Expected messages for `vending_machine`: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. The MPLAB project also reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash; keep those two settings together.
 
 A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry.
 
@@ -33,11 +33,12 @@ make -C test test_button    # one test program
 - `test/fake/xc.h` replaces `<xc.h>`: registers are plain variables and nothing happens by itself, so tests set pins and call the `*_isr()` functions directly. Add registers there when a module needs a new one.
 - `advance_ms()` in `test/clock.h` moves time by calling `timer0_isr()`, so modules run against the real `millis()`.
 - `test/unity/` is an unmodified copy of Unity v2.7.0; do not edit it.
+- The fake `xc.h` models the data EEPROM (`fake_eeprom[]`); every other register is a plain variable.
 - Module statics persist within a test program; `setUp()`, which Unity runs before every test, must bring the module back to a known state.
 - To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
 - Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
 
-Not covered: `main.c` (hardware setup only), `isr.c`, and the `bt.c` stub. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
+Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
 ### Test first
 
@@ -53,16 +54,16 @@ Exempt: things only the board can show (timing, interrupt races, wiring, gate tu
 
 ## Architecture
 
-`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` is meant to use `machine_is_busy()` to answer `BUSY#` while dispensing. There is no cancel or refund. `README.md` has a Mermaid diagram of the transitions; update it when they change.
+`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` uses `machine_is_busy()` to answer `BUSY` while dispensing. There is no cancel or refund. `README.md` has a Mermaid diagram of the transitions; update it when they change.
 
 Behaviour that spans modules:
 
-- Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in from CASH moves it into the account. Each coin is worth $10.
+- Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in, from IDLE or CASH, moves it into the account. Each coin is worth $10.
 - Each slot has a front gate (motors 0-3, CLOSED at rest) and a rear gate (motors 4-7, OPEN at rest). `servo_dispense(slot)` runs front OPEN, front CLOSED, rear CLOSED, rear OPEN. `servo_set()` takes a motor number, not a slot.
 - At power-on `servo_update()` starts one motor every `SERVO_START_MS` to limit the current. Until all eight run (about 4 s), `servo_busy()` is 1 and `servo_dispense()` refuses, but `servo_is_busy()` is 0.
-- Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes.
-- During `ST_SEND` the loop only runs `servo_update()`, so coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
-- Event functions (`read_button`, `sensor_coin_take`, `bt_login_event`, `bt_logout_event`) report each event once and consume it. The loop deliberately calls some of them just to discard stale events.
+- Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes. A phone `BUY` is already paid for when `bt_buy_event()` reports it, so `machine.c` must dispense it or refund it.
+- During `ST_SEND` the loop only runs `servo_update()` and `bt_task()`: phone commands are still answered, but coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
+- Event functions (`read_button`, `sensor_coin_take`, `bt_*_event`) report each event once and consume it. The loop deliberately calls some of them just to discard stale events.
 - Temporary messages go through `show_temp()`, which returns to `draw_screen()` on a timer. Call it after `enter()`, since `enter()` clears the active message and redraws.
 
 ### Interrupts and timing
@@ -98,6 +99,7 @@ Config bits and `board_init()` in `config.h` are compiled only where `CONFIG_DEF
 ## Status and conventions
 
 - Commit titles follow Conventional Commits without a scope, at most 50 characters including the type: `fix: keep selection when a tick lands mid-pass`, not `fix(machine): ...`. Put details in the body.
-- `bt.c` and `account.c` are stubs owned by a teammate (林勁博); their headers are the agreed interface. Planned: UART command parsing and login/logout events in `bt.c`, and EEPROM accounts at 0x20-0xFF, created on first login, in `account.c`. For now login never fires.
-- Comments are in Traditional Chinese, and each module's `.c`/`.h` header comment documents its wiring and design reasons; keep them in sync with the code. LCD text is English ASCII, at most 16 characters per line (`char[17]` buffers for `sprintf`).
+- `bt.c` and `account.c` are owned by a teammate (林勁博); their headers document the phone commands and the interface.
+- Each changed EEPROM byte blocks the main loop for about 4 ms, so use the `account.h` functions from the main loop only. Changing `EE_INIT_MARK` wipes every account.
+- Comments are in Traditional Chinese (English in `bt.c` and `account.c`), and each module's `.c`/`.h` header comment documents its wiring and design reasons; keep them in sync with the code. LCD text is English ASCII, at most 16 characters per line (`char[17]` buffers for `sprintf`).
 - Item numbers are 1-4 in `machine.c` selection (`sel`, 0 = none) and buttons, but servo slots and the `price`/`stock` arrays are 0-3.

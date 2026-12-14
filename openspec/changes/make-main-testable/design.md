@@ -62,10 +62,10 @@ A refactor has no new behaviour to fail first. The first test fails because `mac
 
 ## Known issues kept as they are
 
-**A selection can vanish immediately (bug).** `now` is read at the start of a pass, but `handle_button()` sets `sel_t0` with a fresh `millis()`. If the 1 ms tick lands in between, `now - sel_t0` is -1, which wraps to a huge unsigned number and looks like the 10-second timeout. The selection is cleared in the same pass and the customer has to press again. This was reproduced by running the current `main.c` on the computer with a tick placed at that point. How often it happens on the board has not been measured.
+**A selection can vanish immediately (bug, since fixed).** Fixed on `main` in `32f3f7d` before this change was merged, by taking `sel_t0` from `last_action`. The rebased move includes the fix and a test for it. The original notes:
 
-It is left out so this change stays a pure move. It should be the next change, starting with a failing test that uses this harness. Until then, tests advance time only between passes, and none of them asserts the faulty behaviour.
+`now` is read at the start of a pass, but `handle_button()` sets `sel_t0` with a fresh `millis()`. If the 1 ms tick lands in between, `now - sel_t0` is -1, which wraps to a huge unsigned number and looks like the 10-second timeout. The selection is cleared in the same pass and the customer has to press again. This was reproduced by running the current `main.c` on the computer with a tick placed at that point. How often it happens on the board has not been measured.
 
-**Credit left in IDLE is not moved into the account at login.** Logging in from CASH transfers the credit; logging in from IDLE does not, and it is still on the machine after logout. This may be deliberate, since the credit could belong to the previous customer. A test records it as current behaviour.
+**Credit left in IDLE was not moved into the account at login (since changed).** `main` changed this in `1d2a754` before this change was merged: logging in from IDLE now moves the credit too. The rebased move and its test follow the new behaviour.
 
 **A second coin inserted while dispensing is lost.** This is already documented in `AGENTS.md` and `sensor.c`.
