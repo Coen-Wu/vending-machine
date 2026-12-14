@@ -223,6 +223,8 @@ void main(void)
         case ST_IDLE:
             if (bt_login_event()) {
                 enter(ST_ACCOUNT);
+                account_add(credit);
+                credit = 0;
                 show_temp("Login OK", "", NOTICE_SHOW_MS);
             } else if (coins) {
                 credit += (unsigned int)coins * 10u;
