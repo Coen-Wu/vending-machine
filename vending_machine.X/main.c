@@ -5,8 +5,10 @@
  *   ST_CASH    : 現金模式，用機器上的 credit 選商品
  *   ST_ACCOUNT : 帳戶模式（藍牙已登入），用帳戶餘額選商品
  *   ST_SEND    : 已扣款，馬達出貨中
+ *   ST_ADMIN   : 管理者模式（待機時用紅外線輸入「長長短」進入）
  *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
+ * 出貨完成後有反應力小遊戲：看到 GO 就擋住紅外線；按任何商品鍵、投幣或藍牙操作會直接結束遊戲。
  * 全部非阻塞，計時一律用 millis()。
  */
 #define CONFIG_DEFINE_BITS
@@ -26,11 +28,21 @@
 #define SELECT_TIMEOUT_MS   10000u  /* 選了商品沒按確認，10 秒清除選擇 */
 #define ERROR_SHOW_MS       1500u   /* 錯誤訊息顯示時間 */
 #define NOTICE_SHOW_MS      1500u   /* 一般提示（例如已存入帳戶）顯示時間 */
+#define FULL_STOCK          5u      /* 補貨後每格的數量 */
+
+#define GAME_RESULT_MS      2500u   /* 遊戲結果顯示時間 */
+#define GAME_GO_MS          2000u   /* GO 出現後多久沒擋就算太慢 */
+#define CODE_LONG_MS        1000u   /* 擋住超過這個時間算「長」 */
+#define CODE_SHORT_MS       400u    /* 擋住少於這個時間算「短」 */
+#define CODE_GAP_MS         2000u   /* 兩下之間超過這個時間就重來 */
+#define ADMIN_TIMEOUT_MS    60000u  /* 管理者模式 1 分鐘沒操作自動離開 */
+#define ADMIN_SHOW_MS       3000u   /* 管理者模式查詢結果顯示時間 */
 
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
-static unsigned char stock[4] = {5, 5, 5, 5};
+static unsigned char stock[4] = {FULL_STOCK, FULL_STOCK, FULL_STOCK, FULL_STOCK};
+static unsigned int sold[4];            /* 各商品賣出數量（斷電歸零） */
 
-typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND } state_t;
+typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 
 static state_t  state;
 static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
@@ -43,6 +55,18 @@ static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
 static unsigned long msg_t0;
 static unsigned int msg_ms;
 
+/* 反應力小遊戲 */
+static unsigned char game_pending;      /* 1 = 「Thank you」訊息結束後開始遊戲 */
+static unsigned char game_phase;        /* 0 = 沒在玩，1 = 等 GO，2 = GO 已出現 */
+static unsigned long game_t0;
+static unsigned int game_wait;          /* 等多久才出現 GO（每次不同） */
+static unsigned int best_ms;            /* 最佳反應時間，0 = 還沒有紀錄 */
+
+/* 紅外線密碼「長長短」 */
+static unsigned char beam_prev;         /* 上一圈光束有沒有被擋 */
+static unsigned long beam_t0;           /* 光束上次改變的時間 */
+static unsigned char code_step;         /* 已經輸入對幾下（0..2） */
+
 /* 目前模式下可用的錢 */
 static unsigned int available(void)
 {
@@ -54,8 +78,11 @@ static void draw_screen(void)
 {
     char l1[17], l2[17];
 
+    game_phase = 0;                     /* 畫主畫面就代表遊戲結束 */
     if (state == ST_SEND) {
         lcd_show("Dispensing...", "Please wait");
+    } else if (state == ST_ADMIN) {
+        lcd_show("1 Sales 2 Stock", "3 Account 4 Exit");
     } else if (state == ST_IDLE) {
         if (credit > 0) {
             sprintf(l2, "Credit $%u", credit);
@@ -78,6 +105,7 @@ static void draw_screen(void)
 /* 顯示暫時訊息 ms 毫秒，時間到自動回主畫面（不阻塞） */
 static void show_temp(const char *l1, const char *l2, unsigned int ms)
 {
+    game_phase = 0;
     lcd_show(l1, l2);
     msg_active = 1;
     msg_t0 = millis();
@@ -91,6 +119,8 @@ static void enter(state_t s)
     sel = 0;
     last_action = millis();
     msg_active = 0;
+    game_pending = 0;
+    code_step = 0;
     draw_screen();
 }
 
@@ -168,6 +198,103 @@ static unsigned char handle_bt_purchase(void)
     return 1;
 }
 
+/* 開始反應力小遊戲：隨機等 1.5～3.5 秒後出現 GO */
+static void game_start(unsigned long now)
+{
+    game_phase = 1;
+    game_t0 = now;
+    game_wait = 1500u + (unsigned int)(now % 2000u);
+    lcd_show("Bonus game!", "Block beam on GO");
+}
+
+/* 遊戲進行中每圈呼叫；blocked = 光束有沒有被擋 */
+static void game_run(unsigned char blocked, unsigned long now)
+{
+    char l1[17], l2[17];
+    unsigned int t;
+
+    if (game_phase == 1) {
+        if (blocked) {                              /* GO 還沒出現就擋（包含手一直放著） */
+            show_temp("Too early!", "Wait for GO", GAME_RESULT_MS);
+        } else if (now - game_t0 >= game_wait) {
+            game_phase = 2;
+            game_t0 = now;
+            lcd_show("      GO!", "");
+        }
+    } else if (game_phase == 2) {
+        t = (unsigned int)(now - game_t0);
+        if (blocked) {
+            sprintf(l1, "Time %u.%02us", t / 1000u, (t % 1000u) / 10u);
+            if (best_ms == 0 || t < best_ms) {
+                best_ms = t;
+                sprintf(l2, "New record!");
+            } else {
+                sprintf(l2, "Best %u.%02us", best_ms / 1000u, (best_ms % 1000u) / 10u);
+            }
+            show_temp(l1, l2, GAME_RESULT_MS);
+        } else if (t >= GAME_GO_MS) {
+            show_temp("Too slow!", "", GAME_RESULT_MS);
+        }
+    }
+}
+
+/* 檢查紅外線密碼「長長短」，輸入完成回傳 1；allowed = 0 時只記錄光束狀態 */
+static unsigned char code_check(unsigned char blocked, unsigned long now, unsigned char allowed)
+{
+    unsigned long len;
+    unsigned char is_long, is_short;
+
+    if (!allowed) code_step = 0;
+    if (blocked == beam_prev) {
+        if (!blocked && code_step > 0 && now - beam_t0 >= CODE_GAP_MS) code_step = 0;   /* 停太久 */
+        return 0;
+    }
+
+    len = now - beam_t0;                /* 這次狀態維持了多久 */
+    beam_prev = blocked;
+    beam_t0 = now;
+    if (!allowed || blocked) return 0;  /* 只在放開時判斷剛剛擋了多久 */
+
+    is_long = (len >= CODE_LONG_MS);
+    is_short = (len <= CODE_SHORT_MS);
+    if (code_step < 2) {                /* 第 1、2 下要長 */
+        if (is_long) code_step++;
+        else code_step = 0;
+    } else {                            /* 第 3 下要短 */
+        if (is_short) {
+            code_step = 0;
+            return 1;
+        }
+        if (!is_long) code_step = 0;    /* 長長長：最後兩下還是「長長」，繼續等短 */
+    }
+    return 0;
+}
+
+/* 管理者模式的按鈕 */
+static void admin_button(unsigned char b)
+{
+    char l1[17], l2[17];
+
+    if (b == 1) {
+        sprintf(l1, "Sold 1:%u 2:%u", sold[0], sold[1]);
+        sprintf(l2, "     3:%u 4:%u", sold[2], sold[3]);
+        show_temp(l1, l2, ADMIN_SHOW_MS);
+    } else if (b == 2) {
+        stock[0] = FULL_STOCK;
+        stock[1] = FULL_STOCK;
+        stock[2] = FULL_STOCK;
+        stock[3] = FULL_STOCK;
+        sprintf(l2, "Stock %u each", FULL_STOCK);
+        show_temp("Restocked", l2, ADMIN_SHOW_MS);
+    } else if (b == 3) {
+        sprintf(l2, "%u / %u", account_count(), ACC_MAX_ACCOUNTS);
+        show_temp("Accounts", l2, ADMIN_SHOW_MS);
+    } else if (b == 4) {
+        enter(ST_IDLE);                 /* credit 保留 */
+        show_temp("Admin mode", "Bye", NOTICE_SHOW_MS);
+    }
+}
+
 /* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用（bt.c 以 extern 宣告後呼叫） */
 unsigned char machine_is_busy(void)
 {
@@ -191,7 +318,7 @@ void main(void)
 
     while (1) {
         unsigned long now;
-        unsigned char coins, btn;
+        unsigned char coins, btn, blocked;
 
         servo_update();
         bt_task();
@@ -200,22 +327,37 @@ void main(void)
         /* 暫時訊息到時間就回主畫面 */
         if (msg_active && now - msg_t0 >= msg_ms) {
             msg_active = 0;
-            draw_screen();
+            if (game_pending) {
+                game_pending = 0;
+                game_start(now);
+            } else {
+                draw_screen();
+            }
         }
 
         /* SEND 期間不讀硬幣、按鈕、藍牙事件：留到出貨完成後再處理 */
         if (state == ST_SEND) {
             if (!servo_is_busy()) {
                 if (stock[send_slot] > 0) stock[send_slot]--;
+                sold[send_slot]++;
                 if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
                 else enter(credit > 0 ? ST_CASH : ST_IDLE);
                 show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);
+                game_pending = 1;           /* 訊息結束後開始小遊戲 */
             }
             continue;
         }
 
         coins = sensor_coin_take();
         btn = read_button();
+
+        /* 紅外線：小遊戲、待機時的密碼 */
+        blocked = sensor_beam_blocked();
+        if (game_phase) game_run(blocked, now);
+        if (code_check(blocked, now, state == ST_IDLE && !msg_active && !game_phase)) {
+            enter(ST_ADMIN);
+        }
+
         if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
         if (state != ST_ACCOUNT) (void)bt_logout_event();   /* 丟掉未登入時的舊登出事件 */
 
@@ -289,6 +431,24 @@ void main(void)
             if (sel != 0 && now - sel_t0 >= SELECT_TIMEOUT_MS) {
                 sel = 0;
                 draw_screen();
+            }
+            break;
+
+        case ST_ADMIN:
+            if (bt_login_event()) {         /* 有人用藍牙登入：離開管理者模式 */
+                account_add(credit);
+                credit = 0;
+                enter(ST_ACCOUNT);
+                show_temp("Login OK", "", NOTICE_SHOW_MS);
+                break;
+            }
+            if (coins) credit += (unsigned int)coins * 10u;     /* 先存著，離開後可以用 */
+            if (btn != 0) {
+                last_action = now;
+                admin_button(btn);
+            }
+            if (state == ST_ADMIN && now - last_action >= ADMIN_TIMEOUT_MS) {
+                enter(ST_IDLE);
             }
             break;
 

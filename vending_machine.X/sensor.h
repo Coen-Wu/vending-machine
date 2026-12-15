@@ -1,4 +1,4 @@
-/* sensor.h - 投幣紅外線感測器 RB0/INT0 */
+/* sensor.h - 投幣紅外線感測器 RB0/INT0、紅外線遮斷器 RB1 */
 #ifndef SENSOR_H
 #define SENSOR_H
 
@@ -8,5 +8,7 @@ void    sensor_init(void);
 unsigned char sensor_coin_take(void);
 /* 由 isr.c 高優先 ISR 在 INT0IF 時呼叫；必須很短，不可呼叫 delay */
 void    sensor_int0_isr(void);
+/* 紅外線遮斷器（RB1）光束被擋住回傳 1，沒擋回傳 0；含 20 ms 防彈跳，主迴圈每圈呼叫 */
+unsigned char sensor_beam_blocked(void);
 
 #endif

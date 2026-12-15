@@ -7,6 +7,9 @@
  *   sensor_coin_take()（主迴圈每圈呼叫）等 100 ms 後再重新打開 INT0。
  *   出貨中主迴圈不呼叫 sensor_coin_take()，所以出貨中連投兩枚，第二枚會漏掉。
  *   （計時放在主迴圈，因為高優先中斷裡呼叫 millis() 可能讀到 Timer0 改到一半的值）
+ *
+ * 紅外線遮斷器 RB1：不用中斷，主迴圈輪詢。
+ *   預設光束被擋住時 OUT = 1；如果你們的模組相反，把 sensor_beam_blocked() 裡的 == 1 改成 == 0。
  */
 #include "config.h"
 #include "sensor.h"
@@ -16,10 +19,15 @@ static volatile unsigned char coin_pending = 0;    /* 還沒被主程式拿走�
 static unsigned char locking = 0;                   /* 1 = INT0 關著，正在計時 */
 static unsigned long lock_t0;                       /* 開始關閉的時間 */
 
+static unsigned char beam_last = 0;     /* 上一次讀到的值，還沒確認 */
+static unsigned long beam_t0 = 0;       /* beam_last 從什麼時候開始維持不變 */
+static unsigned char beam_stable = 0;   /* 已確認的值（穩定超過 20 ms） */
+
 /* 設定 RB0 輸入、下降緣觸發 INT0 */
 void sensor_init(void)
 {
     TRISBbits.TRISB0 = 1;
+    TRISBbits.TRISB1 = 1;       /* 紅外線遮斷器 */
     INTCON2bits.INTEDG0 = 0;    /* 下降緣：硬幣擋到時 OUT 從高變低 */
     INTCONbits.INT0IF = 0;
     INTCONbits.INT0IE = 1;
@@ -56,4 +64,20 @@ unsigned char sensor_coin_take(void)
     coin_pending = 0;
     INTCONbits.GIEH = 1;
     return n;
+}
+
+/* 光束被擋住回傳 1；讀到的值連續 20 ms 不變才更新，跟按鈕防彈跳一樣 */
+unsigned char sensor_beam_blocked(void)
+{
+    unsigned char raw = 0;
+    unsigned long now = millis();
+
+    if (PORTBbits.RB1 == 1) raw = 1;
+    if (raw != beam_last) {
+        beam_last = raw;
+        beam_t0 = now;
+    } else if (now - beam_t0 >= 20) {
+        beam_stable = raw;
+    }
+    return beam_stable;
 }
