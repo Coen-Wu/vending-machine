@@ -19,7 +19,7 @@
 #pragma config CCP2MX = PORTC
 #pragma config PBADEN = OFF     // RB0..RB4 上電為數位 I/O
 #pragma config LPT1OSC = OFF
-#pragma config MCLRE = ON
+#pragma config MCLRE = OFF     // pin 1 當一般輸入，拔掉 PICkit 後空接也不會重開機
 #pragma config STVREN = ON
 #pragma config LVP = OFF        // 關閉低電壓燒錄，RB5 可當一般 I/O
 #pragma config XINST = OFF
