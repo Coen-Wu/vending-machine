@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智慧販賣機</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1d2330;
+    --muted: #6b7280;
+    --line: #e3e6eb;
+    --accent: #1f6feb;
+    --accent-dark: #1857b8;
+    --ok: #1a7f37;
+    --err: #c62828;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "PingFang TC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { max-width: 440px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+  .hidden { display: none !important; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 0 0 6px; }
+  input {
+    width: 100%;
+    font-size: 18px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin-bottom: 14px;
+    background: #fff;
+    color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button {
+    font: inherit;
+    font-size: 17px;
+    border: 0;
+    border-radius: 10px;
+    padding: 13px 14px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: default; }
+  .primary { background: var(--accent); color: #fff; width: 100%; }
+  .primary:active:not(:disabled) { background: var(--accent-dark); }
+  .secondary { background: #e8edf5; color: var(--text); width: 100%; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #b0b6c0; }
+  .dot.on { background: var(--ok); }
+  .balance-label { font-size: 14px; color: var(--muted); }
+  .balance { font-size: 40px; font-weight: 700; margin: 2px 0 0; }
+  .user { font-size: 15px; color: var(--muted); }
+  .items { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .item {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 10px;
+    text-align: center;
+    color: var(--text);
+  }
+  .item:active:not(:disabled) { border-color: var(--accent); background: #eef4ff; }
+  .item .name { display: block; font-size: 17px; font-weight: 600; }
+  .item .price { display: block; font-size: 15px; color: var(--muted); margin-top: 4px; }
+  .msg { min-height: 22px; font-size: 15px; margin: 12px 0 0; text-align: center; }
+  .msg.ok { color: var(--ok); }
+  .msg.err { color: var(--err); }
+  .hint { font-size: 13px; color: var(--muted); margin: 0 0 14px; line-height: 1.5; }
+  .warn { color: var(--err); font-size: 15px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>智慧販賣機</h1>
+  <p class="sub">用藍牙連線販賣機，登入帳戶後購買</p>
+
+  <div id="unsupported" class="card hidden">
+    <p class="warn">這個瀏覽器不支援網頁藍牙。<br>Android 請用 Chrome；iPhone 請用 Bluefy 瀏覽器開啟這個網址。</p>
+  </div>
+
+  <!-- 1. 連線 -->
+  <section id="view-connect" class="card">
+    <div class="status"><span class="dot" id="dot"></span><span id="status-text">尚未連線</span></div>
+    <p class="hint" style="margin-top:12px">按下後，請在清單中選擇販賣機的藍牙模組（HM-10）。</p>
+    <button class="primary" id="btn-connect">連線販賣機</button>
+  </section>
+
+  <!-- 2. 登入 / 註冊 -->
+  <section id="view-login" class="card hidden">
+    <label for="name">帳號（1～8 個英文字母或數字）</label>
+    <input id="name" maxlength="8" autocomplete="username" autocapitalize="characters" spellcheck="false">
+    <label for="pin">密碼（4 位數字）</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password">
+    <div class="row">
+      <button class="primary" id="btn-login">登入</button>
+      <button class="secondary" id="btn-reg">註冊</button>
+    </div>
+    <p class="msg" id="msg-login"></p>
+  </section>
+
+  <!-- 3. 購買 -->
+  <section id="view-shop" class="hidden">
+    <div class="card">
+      <div class="user" id="user-name"></div>
+      <div class="balance-label">帳戶餘額</div>
+      <div class="balance" id="balance">$0</div>
+    </div>
+    <div class="items" id="items"></div>
+    <p class="msg" id="msg-shop"></p>
+    <div class="card" style="margin-top:14px">
+      <button class="secondary" id="btn-logout">登出</button>
+    </div>
+  </section>
+</main>
+
+<script>
+/* 和 vending_machine.X/bt.h 的指令對應：每行以 \n 結尾，PIC 回覆以 \r\n 結尾 */
+const SERVICE = 0xffe0;           /* HM-10 的服務 */
+const CHAR = 0xffe1;              /* HM-10 收發用的特徵 */
+const ITEMS = [
+  { name: "商品 1", price: 10 },
+  { name: "商品 2", price: 10 },
+  { name: "商品 3", price: 20 },
+  { name: "商品 4", price: 20 }
+];
+
+const $ = (id) => document.getElementById(id);
+let device = null;
+let ch = null;
+let rxText = "";
+let waiting = null;               /* 正在等回覆的指令 */
+let busy = false;
+
+function show(view) {
+  for (const v of ["view-connect", "view-login", "view-shop"]) {
+    $(v).classList.toggle("hidden", v !== view);
+  }
+}
+
+function setMsg(id, text, kind) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+
+function setBusy(b) {
+  busy = b;
+  document.querySelectorAll("button").forEach((x) => {
+    if (x.id !== "btn-connect") x.disabled = b;
+  });
+}
+
+function setBalance(text) {
+  const m = /BAL=(\d+)/.exec(text);
+  if (m) $("balance").textContent = "$" + m[1];
+}
+
+/* 收到一行回覆 */
+function onLine(line) {
+  if (line === "") return;
+  if (line.startsWith("REFUND")) {          /* 出貨失敗，PIC 自動退款 */
+    setBalance(line);
+    setMsg("msg-shop", "缺貨或機器忙碌，已退款", "err");
+    return;
+  }
+  if (waiting) {
+    const w = waiting;
+    waiting = null;
+    clearTimeout(w.timer);
+    w.resolve(line);
+  }
+}
+
+function onNotify(e) {
+  rxText += new TextDecoder().decode(e.target.value);
+  let i;
+  while ((i = rxText.indexOf("\n")) >= 0) {
+    const line = rxText.slice(0, i).replace(/\r/g, "").trim().toUpperCase();
+    rxText = rxText.slice(i + 1);
+    onLine(line);
+  }
+}
+
+/* 送一個指令並等 PIC 回覆（3 秒沒回就算失敗） */
+async function send(cmd) {
+  if (!ch) throw new Error("not connected");
+  const data = new TextEncoder().encode(cmd + "\n");
+  const reply = new Promise((resolve, reject) => {
+    waiting = {
+      resolve,
+      timer: setTimeout(() => { waiting = null; reject(new Error("timeout")); }, 3000)
+    };
+  });
+  for (let i = 0; i < data.length; i += 20) {   /* HM-10 一次最多 20 bytes */
+    const part = data.slice(i, i + 20);
+    if (ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(part);
+    else await ch.writeValue(part);
+  }
+  return reply;
+}
+
+async function connect() {
+  setMsg("msg-login", "");
+  try {
+    $("status-text").textContent = "連線中…";
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [SERVICE]
+    });
+    device.addEventListener("gattserverdisconnected", onDisconnect);
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE);
+    ch = await service.getCharacteristic(CHAR);
+    ch.addEventListener("characteristicvaluechanged", onNotify);
+    await ch.startNotifications();
+    rxText = "";
+    $("dot").classList.add("on");
+    $("status-text").textContent = "已連線：" + (device.name || "販賣機");
+    show("view-login");
+  } catch (err) {
+    ch = null;
+    $("dot").classList.remove("on");
+    $("status-text").textContent = "連線失敗，請再試一次";
+  }
+}
+
+function onDisconnect() {
+  ch = null;
+  waiting = null;
+  setBusy(false);
+  $("dot").classList.remove("on");
+  $("status-text").textContent = "連線中斷，請重新連線";
+  show("view-connect");
+}
+
+function readForm() {
+  const name = $("name").value.trim().toUpperCase();
+  const pin = $("pin").value.trim();
+  if (!/^[A-Z0-9]{1,8}$/.test(name)) {
+    setMsg("msg-login", "帳號要 1～8 個英文字母或數字", "err");
+    return null;
+  }
+  if (!/^\d{4}$/.test(pin)) {
+    setMsg("msg-login", "密碼要剛好 4 位數字", "err");
+    return null;
+  }
+  return { name, pin };
+}
+
+async function loginOrRegister(isReg) {
+  const f = readForm();
+  if (!f || busy) return;
+  setBusy(true);
+  setMsg("msg-login", isReg ? "註冊中…" : "登入中…");
+  try {
+    const r = await send((isReg ? "REG," : "LOGIN,") + f.name + "," + f.pin);
+    if (r.startsWith("OK")) {
+      $("user-name").textContent = f.name;
+      setBalance(r);
+      $("pin").value = "";
+      setMsg("msg-shop", isReg ? "註冊成功，已登入" : "登入成功", "ok");
+      show("view-shop");
+    } else if (r === "ERR,TAKEN") {
+      setMsg("msg-login", "這個帳號已經有人用了", "err");
+    } else if (r === "ERR,FULL") {
+      setMsg("msg-login", "帳戶已滿（最多 8 個）", "err");
+    } else {
+      setMsg("msg-login", isReg ? "註冊失敗" : "帳號或密碼錯誤", "err");
+    }
+  } catch (err) {
+    setMsg("msg-login", "販賣機沒有回應，請再試一次", "err");
+  }
+  setBusy(false);
+}
+
+async function buy(n) {
+  if (busy) return;
+  setBusy(true);
+  setMsg("msg-shop", "購買中…");
+  try {
+    const r = await send("BUY," + n);
+    if (r.startsWith("OK")) {
+      setBalance(r);
+      setMsg("msg-shop", ITEMS[n - 1].name + " 出貨中，請取貨", "ok");
+    } else if (r === "BUSY") {
+      setMsg("msg-shop", "機器出貨中，請稍候再買", "err");
+    } else {
+      setMsg("msg-shop", "餘額不足，請先到販賣機投幣", "err");
+    }
+  } catch (err) {
+    setMsg("msg-shop", "販賣機沒有回應，請再試一次", "err");
+  }
+  setBusy(false);
+}
+
+async function logout() {
+  if (busy) return;
+  setBusy(true);
+  try { await send("LOGOUT"); } catch (err) { /* 沒回應也回到登入畫面 */ }
+  setBusy(false);
+  setMsg("msg-login", "已登出", "ok");
+  show("view-login");
+}
+
+/* 建立商品按鈕 */
+ITEMS.forEach((it, i) => {
+  const b = document.createElement("button");
+  b.className = "item";
+  b.innerHTML = '<span class="name"></span><span class="price"></span>';
+  b.querySelector(".name").textContent = it.name;
+  b.querySelector(".price").textContent = "$" + it.price;
+  b.addEventListener("click", () => buy(i + 1));
+  $("items").appendChild(b);
+});
+
+$("btn-connect").addEventListener("click", connect);
+$("btn-login").addEventListener("click", () => loginOrRegister(false));
+$("btn-reg").addEventListener("click", () => loginOrRegister(true));
+$("btn-logout").addEventListener("click", logout);
+$("name").addEventListener("input", (e) => { e.target.value = e.target.value.toUpperCase(); });
+
+if (!navigator.bluetooth) {
+  $("unsupported").classList.remove("hidden");
+  $("btn-connect").disabled = true;
+}
+</script>
+</body>
+</html>
