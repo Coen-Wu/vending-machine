@@ -29,9 +29,9 @@ Three commits: 3.1 and 3.2, 3.3 and 3.4, 3.5 and 3.6.
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
 
-- [ ] 4.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
-- [ ] 4.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before and after.
-- [ ] 4.3 Run `tla/run.sh` and compare the `ST_ADMIN` and `ST_IDLE` branches of `machine_step()` with their actions in `tla/`. Verify that every case gives its expected result and no branch differs.
+- [x] 4.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
+- [x] 4.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before and after. Result: 12047 bytes before, 13623 after (41.6% of flash); data 482 to 524 bytes.
+- [x] 4.3 Run `tla/run.sh` and compare the `ST_ADMIN` and `ST_IDLE` branches of `machine_step()` with their actions in `tla/`. Verify that every case gives its expected result and no branch differs.
 
 ## 5. Manual checks on the board
 
