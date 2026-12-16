@@ -11,8 +11,10 @@
  *
  * 按鈕（每次等 LCD 顯示結果後再按下一個）
  *   1    查詢：每按一次送下一個查詢指令（queries[]）
- *   2    開啟 iBeacon：AT+IBEA1、AT+RESET，再查 AT+IBEA? 確認
- *   3    關閉 iBeacon：AT+IBEA0、AT+RESET，再查 AT+IBEA? 確認
+ *   2    設成販賣機的 beacon：寫入 settings[] 的名稱和 ID、開啟 iBeacon、AT+RESET，
+ *        再逐項讀回來比對。全部正確顯示「Beacon ready」，
+ *        否則停在第一個不對的項目，顯示「NG 指令」和模組的回覆
+ *   3    關閉 iBeacon：AT+IBEA0、AT+RESET，再查 AT+IBEA? 確認。名稱和 ID 會留著
  *   4    送 AT：手機連線中時，看 HM-10 會不會中斷連線
  *   確認 回覆超過 16 個字時，看下一段
  *
@@ -47,9 +49,33 @@
 /* 按鈕 1 依序查詢的指令 */
 static const char * const queries[] = {
     "AT+VERR?", "AT+VERS?", "AT+IBEA?", "AT+NAME?",
-    "AT+MARJ?", "AT+MINO?", "AT+ADTY?", "AT+NOTI?"
+    "AT+MARJ?", "AT+MINO?", "AT+IBE0?", "AT+IBE1?",
+    "AT+IBE2?", "AT+IBE3?", "AT+ADTY?", "AT+NOTI?"
 };
 #define QUERY_COUNT     (sizeof(queries) / sizeof(queries[0]))
+
+/*
+ * 按鈕 2 寫入的設定，要和 iOS app 一致：
+ *   UUID 3C9E53E4-B939-4C38-B038-76107808290A，major 1，minor 7，名稱 VM-07
+ * UUID 分成 4 段，每段 8 個十六進位字。需要 HM-10 韌體 V520 以上（AT+IBE0~3）。
+ */
+typedef struct {
+    const char *set;            /* 寫入的指令 */
+    const char *query;          /* 讀回來的指令 */
+    const char *expect;         /* 讀回來的回覆裡要有這段文字 */
+} setting_t;
+
+static const setting_t settings[] = {
+    {"AT+IBEA1",        "AT+IBEA?", ":1"},
+    {"AT+NAMEVM-07",    "AT+NAME?", "VM-07"},
+    {"AT+MARJ0x0001",   "AT+MARJ?", "0001"},
+    {"AT+MINO0x0007",   "AT+MINO?", "0007"},
+    {"AT+IBE03C9E53E4", "AT+IBE0?", "3C9E53E4"},
+    {"AT+IBE1B9394C38", "AT+IBE1?", "B9394C38"},
+    {"AT+IBE2B0387610", "AT+IBE2?", "B0387610"},
+    {"AT+IBE37808290A", "AT+IBE3?", "7808290A"}
+};
+#define SETTING_COUNT   (sizeof(settings) / sizeof(settings[0]))
 
 /* 中斷把收到的字放進 rx，主程式用 rx_clear() 清空 */
 static volatile char rx[RX_SIZE];
@@ -272,12 +298,41 @@ static void start(void)
     lcd_show(use_crlf ? "Ending: CR LF" : "Ending: none", "1?2on 3off 4AT");
 }
 
-static void set_beacon(const char *cmd)
+/* 重新啟動模組，設定才會生效 */
+static void reset_module(void)
 {
-    (void)command(cmd);
-    __delay_ms(SHOW_MS);
     (void)command("AT+RESET");
     __delay_ms(RESET_MS);
+}
+
+/* 寫入 settings[]，重新啟動後逐項讀回來比對 */
+static void beacon_on(void)
+{
+    static char ng[17];                 /* title 會一直指著它，所以用 static */
+    unsigned char i;
+
+    for (i = 0; i < SETTING_COUNT; i++) (void)command(settings[i].set);
+    reset_module();
+    for (i = 0; i < SETTING_COUNT; i++) {
+        (void)command(settings[i].query);
+        if (!strstr(text, settings[i].expect)) {
+            strcpy(ng, "NG ");
+            strcat(ng, settings[i].query);
+            title = ng;
+            show_text();
+            return;
+        }
+    }
+    title = "Beacon ready";
+    strcpy(text, "VM-07 ID 1/7");
+    show_text();
+}
+
+static void beacon_off(void)
+{
+    (void)command("AT+IBEA0");
+    __delay_ms(SHOW_MS);
+    reset_module();
     (void)command("AT+IBEA?");
 }
 
@@ -359,9 +414,9 @@ static void handle_button(unsigned char b)
         next_query++;
         if (next_query == QUERY_COUNT) next_query = 0;
     } else if (b == 2) {
-        set_beacon("AT+IBEA1");
+        beacon_on();
     } else if (b == 3) {
-        set_beacon("AT+IBEA0");
+        beacon_off();
     }
 }
 
