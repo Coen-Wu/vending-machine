@@ -36,6 +36,8 @@ typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 static state_t  state;
 static state_t  send_from;          /* 進入 SEND 前的狀態 */
 static unsigned char send_free;     /* 1 = 這次出的是小遊戲的獎品 */
+static unsigned char prize_blinks;  /* 得獎文字還要亮暗幾次，0 = 閃完了 */
+static unsigned long prize_t0;      /* 上次亮暗切換的時間 */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
 static unsigned char  send_slot;
@@ -240,6 +242,29 @@ static void game_start(unsigned long now)
     game_wait = GAME_WAIT_MIN_MS + (unsigned int)(now % (GAME_WAIT_MAX_MS - GAME_WAIT_MIN_MS));
 }
 
+/* 得獎畫面：第一行是成績，第二行的文字亮或暗 */
+static void prize_show(void)
+{
+    char l1[17];
+
+    sprintf(l1, "Time %u.%02us", best_ms / 1000u, (best_ms % 1000u) / 10u);
+    lcd_show(l1, (prize_blinks & 1u) ? "Record! Free #4" : "");
+}
+
+/* SEND 中、獎品還沒出貨時每圈呼叫：文字閃完才開始出貨 */
+static void prize_step(unsigned long now)
+{
+    if (now - prize_t0 < PRIZE_BLINK_MS) return;
+    prize_t0 = now;
+    prize_blinks--;
+    if (prize_blinks > 0) {
+        prize_show();
+    } else {
+        (void)servo_dispense(PRIZE_SLOT);   /* 得獎時確認過不忙，SEND 中也沒有別人會用 */
+        draw_screen();
+    }
+}
+
 /* 擋到光束了，反應時間 t 毫秒 */
 static void game_result(unsigned int t)
 {
@@ -252,15 +277,17 @@ static void game_result(unsigned int t)
         return;
     }
     best_ms = t;
-    if (stock[PRIZE_SLOT] == 0 || !servo_dispense(PRIZE_SLOT)) {
+    if (stock[PRIZE_SLOT] == 0 || servo_busy(PRIZE_SLOT)) {
         show_temp(l1, "New record!", GAME_RESULT_MS);
         return;
     }
     send_slot = PRIZE_SLOT;
     send_from = state;
     send_free = 1;
-    enter(ST_SEND);
-    show_temp(l1, "Record! Free #4", GAME_RESULT_MS);
+    enter(ST_SEND);                         /* 先進 SEND，閃爍時才不會被別的操作打斷 */
+    prize_blinks = PRIZE_BLINKS;
+    prize_t0 = millis();
+    prize_show();
 }
 
 /* 遊戲的一圈。在處理完客人的操作之後才呼叫，所以同時發生時客人優先 */
@@ -358,7 +385,7 @@ void machine_init(void)
     fill_stock();
     for (i = 0; i < 4; i++) sold[i] = 0;
     credit = 0;
-    send_free = 0;
+    send_free = prize_blinks = 0;
     best_ms = GAME_GO_MS;
     beam_prev = beam_counts = beam_step = 0;
     enter(ST_IDLE);
@@ -383,7 +410,9 @@ void machine_step(void)
 
     /* SEND 期間不讀硬幣、按鈕、藍牙事件：留到出貨完成後再處理 */
     if (state == ST_SEND) {
-        if (!servo_is_busy()) {
+        if (prize_blinks > 0) {
+            prize_step(now);
+        } else if (!servo_is_busy()) {
             if (stock[send_slot] > 0) stock[send_slot]--;
             if (!send_free && sold[send_slot] < SOLD_MAX) sold[send_slot]++;
             if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);

@@ -60,6 +60,14 @@ The prize uses `servo_dispense()` and `ST_SEND` like a purchase, so `BUSY`, stoc
 
 The prize is given only if slot 4 has stock and `servo_busy()` is 0. Otherwise only the record is kept.
 
+### Blink before the prize is dispensed
+
+The machine enters `ST_SEND` as soon as the prize is won, but calls `servo_dispense()` only after the text has blinked (7 phases of 300 ms, ending visible). `ST_SEND` already answers `BUSY` and makes other input wait, so nothing can take the prize away or use slot 4 in between.
+
+The cost is that the limits of `ST_SEND` last 2.1 seconds longer: a second coin inserted in that time is lost. Alternative: keep accepting customer actions while blinking. The machine would then have to remember a prize that is still owed.
+
+The TLA+ model needs no new step. Its `servoBusy` takes an arbitrary time, which now also stands for the blinking.
+
 ### Start without a record
 
 After power-on there is no record, so the first valid reaction within 2 seconds always wins. The user chose to keep this from `feature/ir`, because a demo then always shows the prize.

@@ -1463,7 +1463,7 @@ static void play(unsigned int ms)
 
 static void end_game(void)
 {
-    run_ms(DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
+    run_ms(PRIZE_BLINK_MS * PRIZE_BLINKS + DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
 }
 
 static void slower_reaction_shows_the_best_time(void)
@@ -1600,13 +1600,55 @@ static void admin_pattern_does_not_count_during_the_game(void)
 
 /* ---- 小遊戲的獎品 ---- */
 
+#define PRIZE_SHOW_MS  (PRIZE_BLINK_MS * PRIZE_BLINKS)
+
+/* 得獎文字閃完，返回時第 4 道剛開始出貨 */
+static void wait_prize(void)
+{
+    run_ms(PRIZE_SHOW_MS);
+    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+}
+
+static void prize_text_blinks_before_dispensing(void)
+{
+    unsigned char i;
+    buy_until_game(0);
+    (void)wait_for_go();
+    react_after(300);
+    for (i = 0; i < PRIZE_BLINKS; i++) {
+        ASSERT_SCREEN("Time 0.30s", i % 2 == 0 ? "Record! Free #4" : "");
+        run_ms(PRIZE_BLINK_MS - 1);
+        ASSERT_SCREEN("Time 0.30s", i % 2 == 0 ? "Record! Free #4" : "");
+        TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+        TEST_ASSERT_EQUAL(1, machine_is_busy());    /* 手機購買回 BUSY */
+        run_ms(1);
+    }
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+}
+
+static void buttons_and_coins_wait_while_the_prize_text_blinks(void)
+{
+    buy_until_game(10);
+    (void)wait_for_go();
+    react_after(300);
+    press(3);
+    press(OK_BUTTON);
+    insert_coin();
+    run_ms(PRIZE_SHOW_MS);
+    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
 static void record_wins_a_free_item_from_slot_4(void)
 {
     buy_until_game(10);
     (void)wait_for_go();
     react_after(300);
     ASSERT_SCREEN("Time 0.30s", "Record! Free #4");
-    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    wait_prize();
     TEST_ASSERT_EQUAL(1, machine_is_busy());
     finish_dispensing();
     ASSERT_SCREEN("Thank you!", "Take your item");
@@ -1618,6 +1660,7 @@ static void record_wins_a_free_item_from_slot_4(void)
 static void prize_from_idle_returns_to_idle(void)
 {
     play(300);
+    wait_prize();
     finish_dispensing();
     wait_notice();
     ASSERT_SCREEN("Insert coin", "or BT login");
@@ -1633,7 +1676,7 @@ static void prize_in_account_mode_takes_no_money(void)
     wait_notice();
     (void)wait_for_go();
     react_after(300);
-    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    wait_prize();
     finish_dispensing();
     wait_notice();
     TEST_ASSERT_EQUAL(20, balance);
@@ -1649,7 +1692,7 @@ static void only_a_faster_reaction_wins_again(void)
     end_game();
     play(299);
     ASSERT_SCREEN("Time 0.29s", "Record! Free #4");
-    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    wait_prize();
 }
 
 static void game_after_the_next_purchase_follows_a_prize(void)
@@ -1823,6 +1866,8 @@ int main(void)
     RUN_TEST(another_login_during_thank_you_cancels_the_game);
     RUN_TEST(refund_during_thank_you_cancels_the_game);
     RUN_TEST(admin_pattern_does_not_count_during_the_game);
+    RUN_TEST(prize_text_blinks_before_dispensing);
+    RUN_TEST(buttons_and_coins_wait_while_the_prize_text_blinks);
     RUN_TEST(record_wins_a_free_item_from_slot_4);
     RUN_TEST(prize_from_idle_returns_to_idle);
     RUN_TEST(prize_in_account_mode_takes_no_money);

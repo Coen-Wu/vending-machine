@@ -16,6 +16,7 @@ Kept from `feature/ir`: texts, times, the free slot, and that the first valid re
 
 Changed from `feature/ir`:
 
+- The prize is not dispensed at once. `Record! Free #4` blinks for about 2 seconds first, so the player sees what was won.
 - Any other message, such as a refund, cancels a game that has not started yet.
 
 Out of scope:

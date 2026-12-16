@@ -16,6 +16,8 @@
 #define GAME_WAIT_MAX_MS    3500u   /* 最慢多久出現 GO */
 #define GAME_GO_MS          2000u   /* GO 出現後多久沒擋就算太慢 */
 #define GAME_RESULT_MS      2500u   /* 小遊戲結果顯示時間 */
+#define PRIZE_BLINK_MS      300u    /* 得獎文字閃爍：亮或暗各多久 */
+#define PRIZE_BLINKS        7u      /* 亮暗共幾次，奇數，最後停在亮；閃完才出獎品 */
 
 /* 回到剛開機的狀態並畫出待機畫面
  * 要在所有模組初始化和 interrupts_enable() 之後呼叫，因為會用到 millis() */

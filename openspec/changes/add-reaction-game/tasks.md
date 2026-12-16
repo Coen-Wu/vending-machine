@@ -22,6 +22,8 @@ One commit.
 - [x] 3.1 Add tests for the scenarios of the prize: slot 4 runs, credit and balance unchanged, stock one lower, sold count unchanged, no second game, slot 4 empty, the same time again, the return to each of the three modes, `machine_is_busy()` during a prize, and a phone purchase in the same pass as a winning block. Verify that they fail because nothing is dispensed.
 - [x] 3.2 Dispense the prize as described in `design.md`. Update the header comment of `machine.c`, `README.md` (in Traditional Chinese: how to play, prize, state diagram, RB1) and `AGENTS.md` (architecture, RB1). Verify that `make -C test` and `make -C test xc8` pass.
 
+- [x] 3.3 After the first board test the user asked for a blinking text before the prize. Change the prize tests to expect 2.1 s of blinking without gate movement, also with a phone purchase in between, and verify that they fail because slot 4 runs at once. Then implement it as described in `design.md`, update `README.md` and the comment in `tla/Servo.tla`, and verify that `make -C test` passes.
+
 ## 4. Final checks
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
@@ -32,8 +34,9 @@ One commit with the ticked tasks. Any fix these checks lead to gets its own comm
 
 ## 5. Manual checks on the board
 
-- [ ] 5.1 Buy item 3 after power-on and block the beam at `GO!`. Look for: a time that feels right, `Record! Free #4`, and one item from slot 4.
-- [ ] 5.2 Buy again and react slowly, then again with the hand already in the beam. Look for: `Time` and `Best`, then `Too early!`, and nothing dispensed.
-- [ ] 5.3 Buy with credit left over and press an item button during the game. Look for: the item is selected at once.
-- [ ] 5.4 Log in, buy from the phone and win a prize. Look for: `BAL` answers only the price of the purchase less.
-- [ ] 5.5 After a game on the idle screen, block the beam long, long, short. Look for: the admin menu still opens, and button 1 does not count the prizes.
+- [x] 5.1 Buy item 3 after power-on and block the beam at `GO!`. Look for: a time that feels right, `Record! Free #4`, and one item from slot 4.
+- [x] 5.2 Buy again and react slowly, then again with the hand already in the beam. Look for: `Time` and `Best`, then `Too early!`, and nothing dispensed.
+- [x] 5.3 Buy with credit left over and press an item button during the game. Look for: the item is selected at once.
+- [x] 5.4 Log in, buy from the phone and win a prize. Look for: `BAL` answers only the price of the purchase less.
+- [x] 5.5 After a game on the idle screen, block the beam long, long, short. Look for: the admin menu still opens, and button 1 does not count the prizes.
+- [ ] 5.6 Win a prize again after 3.3. Look for: `Record! Free #4` blinks for about 2 seconds and is easy to read, no gate moves until it stops, then one item from slot 4.
