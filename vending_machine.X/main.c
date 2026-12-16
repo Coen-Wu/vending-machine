@@ -8,7 +8,8 @@
  *   ST_ADMIN   : 管理者模式（待機時用紅外線輸入「長長短」進入）
  *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
- * 出貨完成後有反應力小遊戲：看到 GO 就擋住紅外線；按任何商品鍵、投幣或藍牙操作會直接結束遊戲。
+ * 出貨完成後有反應力小遊戲：看到 GO 就擋住紅外線，比紀錄快就從第三道免費送一個；
+ * 按任何商品鍵、投幣或藍牙操作會直接結束遊戲。
  * 全部非阻塞，計時一律用 millis()。
  */
 #define CONFIG_DEFINE_BITS
@@ -32,6 +33,7 @@
 
 #define GAME_RESULT_MS      2500u   /* 遊戲結果顯示時間 */
 #define GAME_GO_MS          2000u   /* GO 出現後多久沒擋就算太慢 */
+#define GAME_FIRST_BEST_MS  400u    /* 開機時的紀錄：要比 0.4 秒快才算破紀錄 */
 #define CODE_LONG_MS        1000u   /* 擋住超過這個時間算「長」 */
 #define CODE_SHORT_MS       400u    /* 擋住少於這個時間算「短」 */
 #define CODE_GAP_MS         2000u   /* 兩下之間超過這個時間就重來 */
@@ -60,7 +62,8 @@ static unsigned char game_pending;      /* 1 = 「Thank you」訊息結束後開
 static unsigned char game_phase;        /* 0 = 沒在玩，1 = 等 GO，2 = GO 已出現 */
 static unsigned long game_t0;
 static unsigned int game_wait;          /* 等多久才出現 GO（每次不同） */
-static unsigned int best_ms;            /* 最佳反應時間，0 = 還沒有紀錄 */
+static unsigned int best_ms = GAME_FIRST_BEST_MS;  /* 最佳反應時間，比它快就算破紀錄 */
+static unsigned char send_free;         /* 1 = 這次出貨是破紀錄的獎品 */
 
 /* 紅外線密碼「長長短」 */
 static unsigned char beam_prev;         /* 上一圈光束有沒有被擋 */
@@ -225,8 +228,17 @@ static void game_run(unsigned char blocked, unsigned long now)
         t = (unsigned int)(now - game_t0);
         if (blocked) {
             sprintf(l1, "Time %u.%02us", t / 1000u, (t % 1000u) / 10u);
-            if (best_ms == 0 || t < best_ms) {
+            if (t < best_ms) {                      /* 破紀錄：第三道送一個商品 */
                 best_ms = t;
+                if (stock[2] > 0 && !servo_busy(2)) {
+                    (void)servo_dispense(2);
+                    send_slot = 2;
+                    send_from = state;
+                    send_free = 1;
+                    enter(ST_SEND);
+                    show_temp(l1, "Record! Free #3", GAME_RESULT_MS);
+                    return;
+                }
                 sprintf(l2, "New record!");
             } else {
                 sprintf(l2, "Best %u.%02us", best_ms / 1000u, (best_ms % 1000u) / 10u);
@@ -339,11 +351,12 @@ void main(void)
         if (state == ST_SEND) {
             if (!servo_is_busy()) {
                 if (stock[send_slot] > 0) stock[send_slot]--;
-                sold[send_slot]++;
+                if (!send_free) sold[send_slot]++;      /* 獎品不算賣出 */
                 if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
                 else enter(credit > 0 ? ST_CASH : ST_IDLE);
                 show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);
-                game_pending = 1;           /* 訊息結束後開始小遊戲 */
+                if (!send_free) game_pending = 1;       /* 買的才玩遊戲，獎品不再玩 */
+                send_free = 0;
             }
             continue;
         }
