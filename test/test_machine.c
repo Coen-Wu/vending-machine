@@ -1463,7 +1463,7 @@ static void play(unsigned int ms)
 
 static void end_game(void)
 {
-    run_ms(PRIZE_BLINK_MS * PRIZE_BLINKS + DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
+    run_ms(PRIZE_BLINK_MS * PRIZE_BLINKS + PRIZE_HOLD_MS + DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
 }
 
 static void slower_reaction_shows_the_best_time(void)
@@ -1602,10 +1602,10 @@ static void admin_pattern_does_not_count_during_the_game(void)
 
 #define PRIZE_SHOW_MS  (PRIZE_BLINK_MS * PRIZE_BLINKS)
 
-/* 得獎文字閃完，返回時第 4 道剛開始出貨 */
+/* 新紀錄閃完、獎品畫面停完，返回時第 4 道剛開始出貨 */
 static void wait_prize(void)
 {
-    run_ms(PRIZE_SHOW_MS);
+    run_ms(PRIZE_SHOW_MS + PRIZE_HOLD_MS);
     TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
 }
 
@@ -1624,6 +1624,11 @@ static void prize_text_blinks_before_dispensing(void)
         run_ms(1);
     }
     ASSERT_SCREEN("Enjoy Item #4", "for Free!");
+    run_ms(PRIZE_HOLD_MS - 1);
+    ASSERT_SCREEN("Enjoy Item #4", "for Free!");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    TEST_ASSERT_EQUAL(1, machine_is_busy());
+    run_ms(1);
     TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
     run_ms(DISPENSE_MS - 1);
     ASSERT_SCREEN("Enjoy Item #4", "for Free!");
@@ -1639,7 +1644,7 @@ static void buttons_and_coins_wait_while_the_prize_text_blinks(void)
     press(3);
     press(OK_BUTTON);
     insert_coin();
-    run_ms(PRIZE_SHOW_MS);
+    run_ms(PRIZE_SHOW_MS + PRIZE_HOLD_MS);
     TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
     finish_dispensing();
     wait_notice();

@@ -16,7 +16,7 @@ Kept from `feature/ir`: the other texts, times, the free slot, and that the firs
 
 Changed from `feature/ir`:
 
-- A record blinks `Congratulations!` and `New Record 0.30s` for about 2 seconds. Only then is the prize dispensed, with `Enjoy Item #4` and `for Free!` on the screen.
+- A record blinks `Congratulations!` and `New Record 0.30s` for about 2 seconds. Then `Enjoy Item #4` and `for Free!` is shown, and 1.5 seconds later the prize is dispensed.
 - Any other message, such as a refund, cancels a game that has not started yet.
 
 Out of scope:

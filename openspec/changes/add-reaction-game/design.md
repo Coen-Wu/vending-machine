@@ -64,11 +64,11 @@ The prize is given only if slot 4 has stock and `servo_busy()` is 0. Otherwise o
 
 The blinking record is a temporary message of 7 phases of 300 ms, both lines on and off together, ending visible. With slot 4 empty it is just that: a message over the current mode, then the main screen.
 
-With a prize, the machine enters `ST_SEND` as soon as the record is set, but calls `servo_dispense()` only when the message has ended. `ST_SEND` already answers `BUSY` and makes other input wait, so nothing can take the prize away or use slot 4 in between. The prize screen is what `draw_screen()` shows in `ST_SEND` for a prize, so it stays until `Thank you!`.
+With a prize, the machine enters `ST_SEND` as soon as the record is set, but calls `servo_dispense()` only after the message and 1.5 seconds of the prize screen. `ST_SEND` already answers `BUSY` and makes other input wait, so nothing can take the prize away or use slot 4 in between. The prize screen is what `draw_screen()` shows in `ST_SEND` for a prize, so it stays until `Thank you!`.
 
-The cost is that the limits of `ST_SEND` last 2.1 seconds longer: a second coin inserted in that time is lost. Alternative: keep accepting customer actions while blinking. The machine would then have to remember a prize that is still owed.
+The cost is that the limits of `ST_SEND` last 3.6 seconds longer: a second coin inserted in that time is lost. Alternative: keep accepting customer actions while blinking. The machine would then have to remember a prize that is still owed.
 
-The TLA+ model needs no new step. Its `servoBusy` takes an arbitrary time, which now also stands for the blinking.
+The TLA+ model needs no new step. Its `servoBusy` takes an arbitrary time, which now also stands for the blinking and the prize screen.
 
 ### Start without a record
 

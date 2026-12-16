@@ -36,7 +36,7 @@ typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 static state_t  state;
 static state_t  send_from;          /* 進入 SEND 前的狀態 */
 static unsigned char send_free;     /* 1 = 這次出的是小遊戲的獎品 */
-static unsigned char prize_waiting; /* 1 = 獎品等新紀錄的畫面閃完才出貨 */
+static unsigned char prize_waiting; /* 獎品還沒出貨：2 = 新紀錄在閃，1 = 停在獎品畫面，0 = 開始出貨了 */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
 static unsigned char  send_slot;
@@ -301,7 +301,7 @@ static void game_result(unsigned int t)
     send_from = state;
     send_free = 1;
     enter(ST_SEND);                         /* 先進 SEND，閃爍時才不會被別的操作打斷 */
-    prize_waiting = 1;
+    prize_waiting = 2;
     show_record();
 }
 
@@ -427,9 +427,10 @@ void machine_step(void)
     /* SEND 期間不讀硬幣、按鈕、藍牙事件：留到出貨完成後再處理 */
     if (state == ST_SEND) {
         if (prize_waiting) {
-            if (!msg_active) {                  /* 閃完了。得獎時確認過馬達不忙，SEND 中也沒有別人會用 */
-                prize_waiting = 0;
-                (void)servo_dispense(PRIZE_SLOT);
+            if (!msg_active) {
+                prize_waiting--;
+                if (prize_waiting) show_temp("Enjoy Item #4", "for Free!", PRIZE_HOLD_MS);
+                else (void)servo_dispense(PRIZE_SLOT);  /* 得獎時確認過不忙，SEND 中也沒有別人會用 */
             }
         } else if (!servo_is_busy()) {
             if (stock[send_slot] > 0) stock[send_slot]--;

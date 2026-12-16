@@ -33,11 +33,11 @@ The machine SHALL measure the time from `GO!` until the beam is blocked. A beam 
 - **THEN** the screen shows `Too slow!`
 
 ### Requirement: A record wins a free item
-A valid time shorter than every earlier one since power-on SHALL become the record. The machine SHALL then blink `Congratulations!` and `New Record <time>` together for about 2 seconds. If slot 4 has stock, it SHALL next show `Enjoy Item #4` and `for Free!` and dispense one item from it without charging anybody. The first valid time after power-on SHALL be a record.
+A valid time shorter than every earlier one since power-on SHALL become the record. The machine SHALL then blink `Congratulations!` and `New Record <time>` together for about 2 seconds. If slot 4 has stock, it SHALL next show `Enjoy Item #4` and `for Free!`, and after 1.5 seconds dispense one item from it without charging anybody. The first valid time after power-on SHALL be a record.
 
 #### Scenario: New record
 - **WHEN** the record is 0.42 s, the customer has $10 credit and blocks the beam 0.30 s after `GO!`
-- **THEN** `Congratulations!` and `New Record 0.30s` blink while no gate moves, then the screen shows `Enjoy Item #4` and `for Free!` while slot 4 dispenses one item, the credit stays $10, and the stock of item 4 is one lower
+- **THEN** `Congratulations!` and `New Record 0.30s` blink, then the screen shows `Enjoy Item #4` and `for Free!`, slot 4 starts to dispense one item 1.5 s later while that screen stays, the credit stays $10, and the stock of item 4 is one lower
 
 #### Scenario: Same time again
 - **WHEN** the beam is blocked exactly as fast as the record
@@ -62,7 +62,7 @@ A coin, an item selection, a login, a logout or a phone purchase SHALL end the g
 From the moment a prize is won until it has been dispensed, a phone purchase SHALL be answered `BUSY` and not charged. Afterwards the machine SHALL show `Thank you!` and return to the mode it was in: account mode if it was there, otherwise cash mode with credit or the idle screen without.
 
 #### Scenario: Phone purchase while a prize is dispensed
-- **WHEN** the phone sends `BUY,3` while the record blinks or the free item is being dispensed
+- **WHEN** the phone sends `BUY,3` while the record blinks, before the gates move or the free item is being dispensed
 - **THEN** it is answered `BUSY`, and the balance does not change
 
 #### Scenario: Prize from the idle screen

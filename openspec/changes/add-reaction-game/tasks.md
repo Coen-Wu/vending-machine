@@ -26,6 +26,8 @@ One commit.
 
 - [x] 3.4 The user then chose new screens. Change the tests to the two screens in the spec, also with slot 4 empty, and verify that they fail because of the old texts. Then implement them as described in `design.md`, update `README.md`, and verify that `make -C test` passes.
 
+- [x] 3.5 The user wants the prize screen to stay 1.5 s before the gates move. Change the prize tests and verify that they fail because slot 4 runs too early. Then implement it and verify that `make -C test` passes.
+
 ## 4. Final checks
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
@@ -41,4 +43,4 @@ One commit with the ticked tasks. Any fix these checks lead to gets its own comm
 - [x] 5.3 Buy with credit left over and press an item button during the game. Look for: the item is selected at once.
 - [x] 5.4 Log in, buy from the phone and win a prize. Look for: `BAL` answers only the price of the purchase less.
 - [x] 5.5 After a game on the idle screen, block the beam long, long, short. Look for: the admin menu still opens, and button 1 does not count the prizes.
-- [ ] 5.6 After power-on, win a prize. Look for: `Congratulations!` and `New Record` with the time blink four times and are easy to read, no gate moves until then, then `Enjoy Item #4` and one item from slot 4.
+- [ ] 5.6 After power-on, win a prize. Look for: `Congratulations!` and `New Record` with the time blink four times and are easy to read, then `Enjoy Item #4`, and 1.5 s later one item from slot 4.
