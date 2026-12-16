@@ -21,8 +21,8 @@ One commit for 2.1 and 2.2. Any fix that 2.3 leads to gets its own commit.
 
 One commit with the ticked tasks.
 
-- [ ] 3.1 Run `make -C test` and verify that every test program passes.
-- [ ] 3.2 Run the XC8 compile check from `AGENTS.md` and verify that it succeeds with only the expected messages.
+- [x] 3.1 Run `make -C test` and verify that every test program passes.
+- [x] 3.2 Run the XC8 compile check from `AGENTS.md` and verify that it succeeds with only the expected messages.
 
 There is nothing to check on the board unless 2.3 leads to a firmware fix.
 
