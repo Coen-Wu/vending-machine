@@ -2,11 +2,12 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
-Vending machine firmware for a PIC18F4520 (internal oscillator, 8 MHz), written in C99 for Microchip XC8. Three independent MPLAB X projects:
+Vending machine firmware for a PIC18F4520 (internal oscillator, 8 MHz), written in C99 for Microchip XC8. Four independent MPLAB X projects:
 
 - `vending_machine.X/`: the actual firmware.
 - `servo_test.X/`: a standalone single-file program for tuning the dispenser gates on hardware. Edit the parameters at the top of its `main.c` (`MODE`, `TEST_SLOT`, pulse widths), reflash, and carry the tuned values over by hand: pulse widths to `vending_machine.X/servo.c`, step times to `servo.h`. They share no code, and they currently differ: `servo_test` still has the older dispense sequence, rear gate widths and step times.
 - `hm10_test.X/`: a standalone single-file program that sends AT commands to the HM-10 over the machine's normal wiring and shows the replies on the LCD. The buttons are described at the top of its `main.c`.
+- `wire_test.X/`: a standalone single-file program that finds missing and loose wires on the board; the header comment of its `main.c` explains the method and what it cannot detect. It has its own copy of the pin map and gate positions, so update it when those change in `vending_machine.X`. Its `configurations.xml` keeps the same flash range settings as `vending_machine.X`.
 
 ## Branches
 
@@ -43,10 +44,11 @@ It compiles in `build/xc8/` and fails on a compile error, on firmware that does 
 
 The MPLAB project reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash. Keep those two settings and `-mreserve` in `test/check_xc8.sh` together.
 
-`servo_test.X` and `hm10_test.X` are not covered by that command. Compile them by hand (replace the name for `hm10_test`), inside `build/` because XC8 drops intermediates in the current directory:
+`servo_test.X`, `hm10_test.X` and `wire_test.X` are not covered by that command. Compile them by hand (replace the name), inside `build/` because XC8 drops intermediates in the current directory:
 
 ```bash
 mkdir -p build/servo_test && (cd build/servo_test && /Applications/microchip/xc8/v4.00/bin/xc8-cc -mcpu=18F4520 -mdfp=/Applications/microchip/mplabx/v6.20/packs/Microchip/PIC18Fxxxx_DFP/1.6.159/xc8 -std=c99 -O0 -mwarn=-3 -o servo_test.elf ../../servo_test.X/*.c)
+mkdir -p build/wire_test && (cd build/wire_test && /Applications/microchip/xc8/v4.00/bin/xc8-cc -mcpu=18F4520 -mdfp=/Applications/microchip/mplabx/v6.20/packs/Microchip/PIC18Fxxxx_DFP/1.6.159/xc8 -std=c99 -O0 -mwarn=-3 -mreserve=rom@0x7DC0:0x7FFF -o wire_test.elf ../../wire_test.X/*.c)
 ```
 
 A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the XC8 check globs, so it won't reveal a missing entry. `make -C test check-project` does: it compares the `.c` and `.h` files with that list.
@@ -114,7 +116,7 @@ For any new behaviour or bug fix in firmware logic:
 
 If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. Logic that a test cannot call, such as code in `main.c` or `isr.c`, must first be moved somewhere it can, without changing what it does.
 
-Exempt: things only the board can show (timing, interrupt races, wiring, gate tuning values) and the standalone `servo_test.X/` and `hm10_test.X/`. Say what to check on the board instead.
+Exempt: things only the board can show (timing, interrupt races, wiring, gate tuning values), `servo_test.X/`, `hm10_test.X/` and `wire_test.X/`. Say what to check on the board instead.
 
 ## Architecture
 

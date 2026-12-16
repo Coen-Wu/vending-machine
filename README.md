@@ -122,6 +122,8 @@ stateDiagram-v2
 
 `servo_test.X` 是獨立的測試程式。修改 `main.c` 最上面的參數後燒錄，觀察擋門動作，再把調好的數值手動填回 `vending_machine.X`：每顆馬達的脈寬在 `servo.c`，每一步的等待時間在 `servo.h`。注意：`servo_test.X` 目前的出貨順序、後擋門脈寬和時間還是舊的，跟 `servo.c` 不同。
 
+`wire_test.X` 用來檢查接線，找出漏接和鬆脫。燒錄後看 LCD：`OPEN` 是沒接到，`LOOSE` 是斷過又接回來。馬達要按商品鍵 1~4 看有沒有轉。測完要重新燒錄 `vending_machine.X`。操作說明在它的 `main.c` 開頭。
+
 ## 測試
 
 單元測試在電腦上執行，不需要板子和 XC8，但需要 `make` 和 C 編譯器：
@@ -163,6 +165,7 @@ tla/run.sh asis-refine      # 只跑一項，會找到錯誤
 | `vending_machine.X/` | 販賣機韌體。`main.c` 初始化硬體，`machine.c` 是狀態機，其他檔案各負責一個周邊 |
 | `servo_test.X/` | 調整擋門用的測試程式 |
 | `hm10_test.X/` | 測試 HM-10 藍牙模組的程式，用按鈕操作，回覆顯示在 LCD |
+| `wire_test.X/` | 檢查接線用的測試程式 |
 | `test/` | 單元測試，使用 [Unity](https://github.com/ThrowTheSwitch/Unity) |
 | `tla/` | TLA+ 模型，用來驗證設計 |
 | `openspec/` | 變更的提案、設計和工作清單 |
