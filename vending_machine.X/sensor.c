@@ -9,7 +9,7 @@
  *   （計時放在主迴圈，因為高優先中斷裡呼叫 millis() 可能讀到 Timer0 改到一半的值）
  *
  * 紅外線遮斷器 RB1：不用中斷，主迴圈輪詢。
- *   預設光束被擋住時 OUT = 1；如果你們的模組相反，把 sensor_beam_blocked() 裡的 == 1 改成 == 0。
+ *   光束被擋住時 OUT = 0（低電位），跟投幣模組一樣。
  */
 #include "config.h"
 #include "sensor.h"
@@ -72,7 +72,7 @@ unsigned char sensor_beam_blocked(void)
     unsigned char raw = 0;
     unsigned long now = millis();
 
-    if (PORTBbits.RB1 == 1) raw = 1;
+    if (PORTBbits.RB1 == 0) raw = 1;     /* 擋住時 OUT = 0 */
     if (raw != beam_last) {
         beam_last = raw;
         beam_t0 = now;
