@@ -162,6 +162,7 @@ tla/run.sh asis-refine      # 只跑一項，會找到錯誤
 |---|---|
 | `vending_machine.X/` | 販賣機韌體。`main.c` 初始化硬體，`machine.c` 是狀態機，其他檔案各負責一個周邊 |
 | `servo_test.X/` | 調整擋門用的測試程式 |
+| `hm10_test.X/` | 測試 HM-10 藍牙模組的程式，用按鈕操作，回覆顯示在 LCD |
 | `test/` | 單元測試，使用 [Unity](https://github.com/ThrowTheSwitch/Unity) |
 | `tla/` | TLA+ 模型，用來驗證設計 |
 | `openspec/` | 變更的提案、設計和工作清單 |
