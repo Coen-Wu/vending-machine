@@ -55,8 +55,22 @@ SwitchIdleCash ==
             /\ IF state = "CASH" THEN GoTo("Button") /\ UNCHANGED <<state, sel>>
                ELSE /\ GoTo("Loop")
                     /\ IF gotCoin \/ (btn # 0 /\ credit > 0) THEN Enter("CASH")
-                       ELSE UNCHANGED <<state, sel>>
+                       ELSE \/ UNCHANGED <<state, sel>>
+                            \/ btn = 0 /\ Enter("ADMIN")        \* beam pattern complete
     /\ UNCHANGED <<sendFrom, slot, stock, sold, coins, gotCoin, btn, cur,
+                   buyEv, buyer, phoneVars, coinVars, servoVars>>
+
+\* ---- case ST_ADMIN ----
+SwitchAdmin ==                          \* sales and account count change nothing here
+    /\ pc = "Switch" /\ state = "ADMIN"
+    /\ loginEv' = FALSE
+    /\ IF loginEv /\ LoggedIn THEN AcceptLogin /\ UNCHANGED stock
+       ELSE /\ GoTo("Loop") /\ UNCHANGED <<bal, credit>>
+            /\ \/ UNCHANGED <<state, sel, stock>>
+               \/ /\ btn # 0 /\ stock' = [i \in Items |-> InitStock]     \* button 2
+                  /\ UNCHANGED <<state, sel>>
+               \/ Enter("IDLE") /\ UNCHANGED stock      \* button 4, or 60 s timeout
+    /\ UNCHANGED <<sendFrom, slot, sold, coins, gotCoin, btn, cur,
                    buyEv, buyer, phoneVars, coinVars, servoVars>>
 
 \* ---- case ST_ACCOUNT ----
@@ -117,5 +131,5 @@ Timeouts ==                             \* 10 s selection, 2 min CASH idle
                    accountVars, eventVars, phoneVars, coinVars, servoVars>>
 
 MainStep == \/ LoopStart \/ BtTask \/ SendMode \/ ReadInputs \/ CoinsFirst
-            \/ SwitchIdleCash \/ SwitchAccount \/ AccountRest \/ HandleButton \/ Timeouts
+            \/ SwitchIdleCash \/ SwitchAdmin \/ SwitchAccount \/ AccountRest \/ HandleButton \/ Timeouts
 ============================================================================

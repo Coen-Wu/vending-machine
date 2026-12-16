@@ -71,6 +71,8 @@ static unsigned char logged_in;
 static unsigned int balance, logout_count;
 
 unsigned char account_is_logged_in(void) { return logged_in; }
+static unsigned char accounts;
+unsigned char account_count(void) { return accounts; }
 unsigned int account_balance(void) { return logged_in ? balance : 0; }
 
 void account_logout(void)
@@ -140,12 +142,39 @@ static void insert_coin(void)
     run_ms(1);
 }
 
+/* 擋住光束 ms 毫秒 */
+static void block_beam(unsigned long ms)
+{
+    PORTBbits.RB1 = 0;
+    run_ms(ms);
+    PORTBbits.RB1 = 1;
+}
+
+/* 用指定的長度擋三下，中間隔 0.5 秒 */
+static void beam_pattern(unsigned long first, unsigned long second, unsigned long third)
+{
+    block_beam(first);
+    run_ms(500);
+    block_beam(second);
+    run_ms(500);
+    block_beam(third);
+    run_ms(500);
+}
+
+/* 長長短：從待機畫面打開管理者選單 */
+static void open_admin(void)
+{
+    beam_pattern(1200, 1200, 200);
+}
+
 /* ---- 檢查 ---- */
 
 #define ASSERT_SCREEN(l1, l2) do {          \
     TEST_ASSERT_EQUAL_STRING(l1, line1);    \
     TEST_ASSERT_EQUAL_STRING(l2, line2);    \
 } while (0)
+
+#define ASSERT_ADMIN_MENU()  ASSERT_SCREEN("1 Sales 2 Stock", "3 Account 4 Exit")
 
 /* 正在出貨的貨道，bit 0~3 = 貨道 1~4 */
 static unsigned char busy_slots(void)
@@ -214,6 +243,7 @@ void setUp(void)
 {
     unsigned char b;
     for (b = 1; b <= OK_BUTTON; b++) set_button(b, 0);
+    PORTBbits.RB1 = 1;                  /* 光束沒被擋住 */
     buttons_init();
     servo_init();
     machine_init();
@@ -222,7 +252,7 @@ void setUp(void)
 
     logged_in = login_pending = tick_mid_pass = 0;
     buy_pending = balance_pending = 0;
-    balance = logout_count = 0;
+    balance = logout_count = accounts = 0;
     sent[0] = '\0';
     machine_init();
 }
@@ -988,6 +1018,305 @@ static void reconnecting_during_an_account_purchase(void)
     ASSERT_SCREEN("Account $20", "Select item");
 }
 
+/* ---- 管理者模式：進入和離開 ---- */
+
+static void beam_pattern_opens_the_admin_menu(void)
+{
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
+static void beam_pattern_limits(void)
+{
+    static const struct { unsigned int first, second, third; unsigned char opens; } c[] = {
+        {1000, 1000, 400, 1},
+        { 999, 1000, 400, 0},
+        {1000,  999, 400, 0},
+        {1000, 1000, 401, 0},
+        {1200,  700, 200, 0},
+        { 200, 1200, 200, 0},
+    };
+    unsigned char i;
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        setUp();
+        beam_pattern(c[i].first, c[i].second, c[i].third);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(c[i].opens ? "1 Sales 2 Stock" : "Insert coin", line1,
+                                         c[i].opens ? "should open" : "should stay closed");
+    }
+}
+
+static void beam_gap_just_under_2_s_is_accepted(void)
+{
+    block_beam(1200);
+    run_ms(1999);
+    block_beam(1200);
+    run_ms(1999);
+    block_beam(200);
+    run_ms(500);
+    ASSERT_ADMIN_MENU();
+}
+
+static void long_beam_gap_restarts_the_pattern(void)
+{
+    block_beam(1200);
+    run_ms(500);
+    block_beam(1200);
+    run_ms(2000);
+    block_beam(200);
+    run_ms(500);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
+static void beam_pattern_is_ignored_while_a_customer_uses_the_machine(void)
+{
+    insert_coin();
+    open_admin();
+    ASSERT_SCREEN("Cash $10", "Select item");
+    login();
+    wait_notice();
+    open_admin();
+    ASSERT_SCREEN("Account $10", "Select item");
+}
+
+static void beam_block_begun_outside_idle_does_not_count(void)
+{
+    login();
+    wait_notice();
+    logout();
+    ASSERT_SCREEN("Logged out", "");
+    run_ms(NOTICE_SHOW_MS - 500);
+    open_admin();                       /* 第一下在訊息消失前 0.5 秒就開始 */
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
+static void pattern_started_before_a_coin_does_not_continue_after_it(void)
+{
+    block_beam(1200);
+    run_ms(100);
+    block_beam(1200);
+    insert_coin();
+    buy(3);                             /* 額度用完，出貨後回到待機 */
+    finish_dispensing();
+    wait_notice();
+    block_beam(200);
+    run_ms(500);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void admin_exit_button_keeps_credit(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    open_admin();
+    ASSERT_ADMIN_MENU();
+    press(4);
+    ASSERT_SCREEN("Admin mode", "Bye");
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void admin_menu_closes_after_60_s(void)
+{
+    open_admin();
+    press(OK_BUTTON);                   /* 確認鍵沒有功能，但算有人在操作 */
+    ASSERT_ADMIN_MENU();
+    run_ms(ADMIN_TIMEOUT_MS - 1);
+    ASSERT_ADMIN_MENU();
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+/* ---- 管理者模式：客人投幣或登入 ---- */
+
+static void coin_in_the_admin_menu_becomes_credit(void)
+{
+    open_admin();
+    insert_coin();
+    ASSERT_ADMIN_MENU();
+    press(4);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void coin_restarts_the_admin_idle_time(void)
+{
+    open_admin();
+    run_ms(ADMIN_TIMEOUT_MS / 2);
+    insert_coin();
+    run_ms(ADMIN_TIMEOUT_MS - 1);
+    ASSERT_ADMIN_MENU();
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void login_in_the_admin_menu_opens_the_account(void)
+{
+    open_admin();
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Saved $10");
+    TEST_ASSERT_EQUAL(10, balance);
+    wait_notice();
+    ASSERT_SCREEN("Account $10", "Select item");
+}
+
+static void credit_that_does_not_fit_stays_from_admin(void)
+{
+    balance = ACC_BAL_MAX - 9;
+    open_admin();
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Account full");
+    TEST_ASSERT_EQUAL(ACC_BAL_MAX - 9, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void login_already_gone_keeps_the_admin_menu(void)
+{
+    open_admin();
+    insert_coin();
+    phone_logs_in();
+    phone_logs_out();
+    run_ms(1);
+    ASSERT_ADMIN_MENU();
+    press(4);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+/* ---- 管理者模式：銷量、補貨、帳號數 ---- */
+
+/* 投足夠的錢，用現金買一個商品，出貨完回到主畫面 */
+static void sell(unsigned char item)
+{
+    insert_coin();
+    if (item <= 2) insert_coin();
+    buy(item);
+    finish_dispensing();
+    wait_notice();
+}
+
+/* 查詢結果顯示 3 秒後回到選單 */
+static void assert_returns_to_menu_after_3_s(void)
+{
+    char shown[17];
+    snprintf(shown, sizeof shown, "%s", line1);
+    run_ms(ADMIN_SHOW_MS - 1);
+    TEST_ASSERT_EQUAL_STRING(shown, line1);
+    run_ms(1);
+    ASSERT_ADMIN_MENU();
+}
+
+static void admin_shows_sales_from_cash_account_and_phone(void)
+{
+    sell(1);
+    sell(1);
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:2 2:0", "     3:0 4:0");
+    assert_returns_to_menu_after_3_s();
+
+    login();
+    wait_notice();
+    balance = 20;
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+    phone_buy(4, PRICE_ITEM4);
+    run_ms(1);
+    finish_dispensing();
+    wait_notice();
+    logout();
+    wait_notice();
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:2 2:0", "     3:1 4:1");
+}
+
+static void refunded_purchase_is_not_a_sale(void)
+{
+    unsigned char i;
+    for (i = 0; i < 3; i++) sell(1);
+    login();
+    wait_notice();
+    balance = 20;
+    phone_buy(1, PRICE_ITEM1);
+    run_ms(1);
+    ASSERT_SCREEN("Sold out", "Refunded");
+    wait_error();
+    logout();
+    wait_notice();
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:3 2:0", "     3:0 4:0");
+}
+
+static void restocking_fills_every_slot_and_keeps_the_rest(void)
+{
+    unsigned char i;
+    for (i = 0; i < 3; i++) sell(1);
+    sell(3);
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    open_admin();
+    press(2);
+    ASSERT_SCREEN("Restocked", "Stock 3/3/5/5");
+    assert_returns_to_menu_after_3_s();
+    press(1);
+    ASSERT_SCREEN("Sold 1:3 2:0", "     3:1 4:0");
+    run_ms(ADMIN_SHOW_MS);
+    press(4);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+
+    for (i = 0; i < 3; i++) sell(1);
+    insert_coin();
+    buy(1);
+    ASSERT_SCREEN("Item 1 sold out", "Choose another");
+    wait_error();
+    for (i = 0; i < 5; i++) sell(3);
+    buy(3);
+    ASSERT_SCREEN("Item 3 sold out", "Choose another");
+}
+
+static void sold_count_stops_at_999(void)
+{
+    unsigned int i;
+    for (i = 0; i < 1001; i++) {
+        if (i % 5 == 0) {
+            open_admin();
+            press(2);
+            run_ms(ADMIN_SHOW_MS);
+            press(4);
+            wait_notice();
+        }
+        sell(3);
+        if (i == 998 || i == 1000) {
+            open_admin();
+            press(1);
+            ASSERT_SCREEN("Sold 1:0 2:0", "     3:999 4:0");
+            run_ms(ADMIN_SHOW_MS);
+            press(4);
+            wait_notice();
+        }
+    }
+}
+
+static void admin_shows_the_number_of_accounts(void)
+{
+    accounts = 3;
+    open_admin();
+    press(3);
+    ASSERT_SCREEN("Accounts", "3 / 8");
+    assert_returns_to_menu_after_3_s();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1050,5 +1379,24 @@ int main(void)
     RUN_TEST(new_login_clears_the_selection);
     RUN_TEST(login_and_disconnect_during_a_cash_purchase);
     RUN_TEST(reconnecting_during_an_account_purchase);
+    RUN_TEST(beam_pattern_opens_the_admin_menu);
+    RUN_TEST(beam_pattern_limits);
+    RUN_TEST(beam_gap_just_under_2_s_is_accepted);
+    RUN_TEST(long_beam_gap_restarts_the_pattern);
+    RUN_TEST(beam_pattern_is_ignored_while_a_customer_uses_the_machine);
+    RUN_TEST(beam_block_begun_outside_idle_does_not_count);
+    RUN_TEST(pattern_started_before_a_coin_does_not_continue_after_it);
+    RUN_TEST(admin_exit_button_keeps_credit);
+    RUN_TEST(admin_menu_closes_after_60_s);
+    RUN_TEST(coin_in_the_admin_menu_becomes_credit);
+    RUN_TEST(coin_restarts_the_admin_idle_time);
+    RUN_TEST(login_in_the_admin_menu_opens_the_account);
+    RUN_TEST(credit_that_does_not_fit_stays_from_admin);
+    RUN_TEST(login_already_gone_keeps_the_admin_menu);
+    RUN_TEST(admin_shows_sales_from_cash_account_and_phone);
+    RUN_TEST(refunded_purchase_is_not_a_sale);
+    RUN_TEST(restocking_fills_every_slot_and_keeps_the_rest);
+    RUN_TEST(sold_count_stops_at_999);
+    RUN_TEST(admin_shows_the_number_of_accounts);
     return UNITY_END();
 }

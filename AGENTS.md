@@ -40,7 +40,7 @@ The committed `nbproject/Makefile-*.mk` files are generated on Windows (`SHELL=c
 make -C test xc8
 ```
 
-It compiles in `build/xc8/` and fails on a compile error, on firmware that does not fit, and on any message except the three expected ones: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. If a change makes another message unavoidable, add it to `test/check_xc8.sh` and to this list. The default paths are those of XC8 v4.00 and device pack 1.6.159 on macOS; set `XC8_CC` and `XC8_DFP` for other locations.
+It compiles in `build/xc8/` and fails on a compile error, on firmware that does not fit, and on any message except the two expected ones: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_name`. If a change makes another message unavoidable, add it to `test/check_xc8.sh` and to this list. The default paths are those of XC8 v4.00 and device pack 1.6.159 on macOS; set `XC8_CC` and `XC8_DFP` for other locations.
 
 The MPLAB project reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash. Keep those two settings and `-mreserve` in `test/check_xc8.sh` together.
 
@@ -119,17 +119,18 @@ Exempt: things only the board can show (timing, interrupt races, wiring, gate tu
 
 ## Architecture
 
-`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` uses `machine_is_busy()` to answer `BUSY` while dispensing. There is no cancel or refund. `README.md` has a Mermaid diagram of the transitions; update it when they change.
+`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking five-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`, `ST_ADMIN`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` uses `machine_is_busy()` to answer `BUSY` while dispensing. There is no cancel or refund. `README.md` has a Mermaid diagram of the transitions; update it when they change.
 
 Behaviour that spans modules:
 
-- Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in, from IDLE or CASH, moves it into the account. Each coin is worth $10.
+- Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in, from IDLE, CASH or ADMIN, moves it into the account. Each coin is worth $10.
 - Each slot has a front gate (motors 0-3, CLOSED at rest) and a rear gate (motors 4-7, OPEN at rest). `servo_dispense(slot)` runs front OPEN, front CLOSED, rear CLOSED, rear OPEN. `servo_set()` takes a motor number, not a slot.
 - At power-on `servo_update()` starts one motor every `SERVO_START_MS` to limit the current. Until all eight run (about 4 s), `servo_busy()` is 1 and `servo_dispense()` refuses, but `servo_is_busy()` is 0.
 - Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes. A phone `BUY` is already paid for when `bt_buy_event()` reports it, so `machine.c` must dispense it or refund it.
 - During `ST_SEND` the loop only runs `servo_update()` and `bt_task()`: phone commands are still answered, but coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
 - Event functions (`read_button`, `sensor_coin_take`, `bt_*_event`) report each event once and consume it. The loop reads buttons even when it ignores them, to discard stale presses. Coins are credited right after `sensor_coin_take()`, before any branch that could leave them behind; money that `account_add()` refuses stays in `credit`.
 - `bt.c` changes the login state as soon as it handles a command, while `machine.c` sees events later. So a login event only says that somebody logged in; whether anybody is logged in now comes from `account_is_logged_in()`, and there is no logout event. After charging a `BUY`, `bt_task()` handles no more input until `bt_buy_event()` has taken it.
+- `ST_ADMIN` opens only from the idle screen, by blocking the RB1 beam long, long, short (`admin_pattern()`). Restocking there is the only way `stock` grows after power-on. `stock` and `sold` are RAM only.
 - Temporary messages go through `show_temp()`, which returns to `draw_screen()` on a timer. Call it after `enter()`, since `enter()` clears the active message and redraws.
 
 ### Interrupts and timing
@@ -151,7 +152,7 @@ Constraints that follow from this:
 | Pins | Use |
 |---|---|
 | RB0 | Coin IR sensor, INT0, active low |
-| RB1 | Reserved for a future drop sensor (INT1, not enabled) |
+| RB1 | IR beam sensor for admin mode, polled, active low (INT1 not enabled) |
 | RB2-RB5, RA4 | Item buttons 1-4, confirm (5); 3-pin button modules, active high |
 | RC0-RC3 | Front gate servos for slots 1-4 |
 | RA0-RA3 | Rear gate servos for slots 1-4 |

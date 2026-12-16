@@ -4,7 +4,7 @@
  *         INT0（投幣）—— PIC18 的 INT0 沒有優先權位元，硬體固定為高優先，
  *         所以 sensor_int0_isr() 只能放在高優先 ISR，且必須很短。
  * 低優先：Timer0（millis）、UART 接收（藍牙）
- * INT1 (RB1) 保留給未來的出貨感測器，目前沒有硬體、不開中斷。
+ * INT1 (RB1) 不開中斷：紅外線遮斷器由主迴圈輪詢，見 sensor.c。
  */
 #include "config.h"
 #include "isr.h"

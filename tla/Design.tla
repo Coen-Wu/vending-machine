@@ -5,7 +5,7 @@
 (***************************************************************************)
 EXTENDS VendingDefs
 
-VARIABLES mode,       \* IDLE, CASH, ACCOUNT or SEND
+VARIABLES mode,       \* IDLE, CASH, ACCOUNT, SEND or ADMIN
           user,       \* who is logged in, or None
           inbox,      \* coins detected but not credited yet
           credit,     \* cash credit on the machine
@@ -54,8 +54,8 @@ CloseCash ==                            \* CASH -> IDLE, the credit stays
     /\ mode = "CASH" /\ mode' = "IDLE"
     /\ UNCHANGED <<user, inbox, credit, bal, order, slot, from, stock, sold, inserted>>
 
-OpenAccount ==                          \* IDLE/CASH -> ACCOUNT, the credit moves along
-    /\ mode \in {"IDLE", "CASH"} /\ user # None /\ mode' = "ACCOUNT"
+OpenAccount ==                          \* IDLE/CASH/ADMIN -> ACCOUNT, the credit moves along
+    /\ mode \in {"IDLE", "CASH", "ADMIN"} /\ user # None /\ mode' = "ACCOUNT"
     /\ IF bal[user] + credit <= BalMax
        THEN bal' = [bal EXCEPT ![user] = @ + credit] /\ credit' = 0
        ELSE UNCHANGED <<bal, credit>>
@@ -64,6 +64,18 @@ OpenAccount ==                          \* IDLE/CASH -> ACCOUNT, the credit move
 CloseAccount ==                         \* ACCOUNT -> IDLE: logged out, or timeout
     /\ mode = "ACCOUNT" /\ order = NoOrder /\ mode' = "IDLE" /\ user' = None
     /\ UNCHANGED <<inbox, credit, bal, order, slot, from, stock, sold, inserted>>
+
+OpenAdmin ==                            \* IDLE -> ADMIN, by the beam pattern
+    /\ mode = "IDLE" /\ mode' = "ADMIN"
+    /\ UNCHANGED <<user, inbox, credit, bal, order, slot, from, stock, sold, inserted>>
+
+CloseAdmin ==                           \* ADMIN -> IDLE: button 4, or timeout
+    /\ mode = "ADMIN" /\ mode' = "IDLE"
+    /\ UNCHANGED <<user, inbox, credit, bal, order, slot, from, stock, sold, inserted>>
+
+Restock ==                              \* the operator has filled every slot
+    /\ mode = "ADMIN" /\ stock' = [i \in Items |-> InitStock]
+    /\ UNCHANGED <<mode, user, inbox, credit, bal, order, slot, from, sold, inserted>>
 
 StartDispensing(i) ==
     /\ stock[i] > 0 /\ mode' = "SEND" /\ slot' = i /\ from' = mode
@@ -103,12 +115,12 @@ RefundOrder ==                          \* sold out, or the motors are not ready
 Next == \/ InsertCoin \/ CreditCoins \/ Logout \/ \E a \in Accounts : Login(a)
         \/ OpenCash \/ CloseCash \/ OpenAccount \/ CloseAccount \/ FinishDispensing
         \/ \E i \in Items : BuyWithCredit(i) \/ BuyWithAccount(i) \/ PlaceOrder(i)
-        \/ DispenseOrder \/ RefundOrder
+        \/ DispenseOrder \/ RefundOrder \/ OpenAdmin \/ CloseAdmin \/ Restock
 
 Spec == Init /\ [][Next]_vars
 ----------------------------------------------------------------------------
 TypeOK ==
-    /\ mode \in {"IDLE", "CASH", "ACCOUNT", "SEND"} /\ user \in Accounts \cup {None}
+    /\ mode \in {"IDLE", "CASH", "ACCOUNT", "SEND", "ADMIN"} /\ user \in Accounts \cup {None}
     /\ inbox \in Nat /\ credit \in Nat /\ sold \in Nat
     /\ bal \in [Accounts -> 0..BalMax] /\ stock \in [Items -> 0..InitStock]
     /\ order \in {NoOrder} \cup (Items \X Accounts)
@@ -118,8 +130,12 @@ NeverDispenseEmptySlot == mode = "SEND" => stock[slot] > 0
 Diagram == { <<"IDLE","CASH">>, <<"IDLE","ACCOUNT">>, <<"CASH","IDLE">>,
              <<"CASH","ACCOUNT">>, <<"CASH","SEND">>, <<"ACCOUNT","IDLE">>,
              <<"ACCOUNT","SEND">>, <<"SEND","IDLE">>, <<"SEND","CASH">>,
-             <<"SEND","ACCOUNT">> }
+             <<"SEND","ACCOUNT">>, <<"IDLE","ADMIN">>, <<"ADMIN","IDLE">>,
+             <<"ADMIN","ACCOUNT">> }
 FollowsDiagram == [][mode' # mode => <<mode, mode'>> \in Diagram]_vars
+
+StockGrowsOnlyInAdmin ==
+    [][(\E i \in Items : stock'[i] > stock[i]) => mode = "ADMIN"]_vars
 
 \* Progress the implementation must provide; Spec itself only says what is allowed.
 Progress == /\ (mode = "SEND") ~> (mode # "SEND")
