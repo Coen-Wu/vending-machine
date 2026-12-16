@@ -32,7 +32,6 @@
 
 #define GAME_RESULT_MS      2500u   /* 遊戲結果顯示時間 */
 #define GAME_GO_MS          2000u   /* GO 出現後多久沒擋就算太慢 */
-#define GAME_FIRST_BEST_MS  400u    /* 開機時的紀錄：要比 0.4 秒快才算破紀錄 */
 #define CODE_LONG_MS        1000u   /* 擋住超過這個時間算「長」 */
 #define CODE_SHORT_MS       400u    /* 擋住少於這個時間算「短」 */
 #define CODE_GAP_MS         2000u   /* 兩下之間超過這個時間就重來 */
@@ -62,7 +61,7 @@ static unsigned char game_pending;      /* 1 = 「Thank you」訊息結束後開
 static unsigned char game_phase;        /* 0 = 沒在玩，1 = 等 GO，2 = GO 已出現 */
 static unsigned long game_t0;
 static unsigned int game_wait;          /* 等多久才出現 GO（每次不同） */
-static unsigned int best_ms = GAME_FIRST_BEST_MS;  /* 最佳反應時間，比它快就算破紀錄 */
+static unsigned int best_ms;            /* 最佳反應時間，0 = 開機後還沒有紀錄 */
 static unsigned char send_free;         /* 1 = 這次出貨是破紀錄的獎品 */
 
 /* 紅外線密碼「長長短」 */
@@ -228,7 +227,7 @@ static void game_run(unsigned char blocked, unsigned long now)
         t = (unsigned int)(now - game_t0);
         if (blocked) {
             sprintf(l1, "Time %u.%02us", t / 1000u, (t % 1000u) / 10u);
-            if (t < best_ms) {                      /* 破紀錄：第四道送一個商品 */
+            if (best_ms == 0 || t < best_ms) {      /* 破紀錄：第四道送一個商品 */
                 best_ms = t;
                 if (stock[3] > 0 && !servo_busy(3)) {
                     (void)servo_dispense(3);
