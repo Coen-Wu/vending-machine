@@ -26,9 +26,9 @@ One commit.
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
 
-- [ ] 4.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
-- [ ] 4.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before (13623 bytes) and after.
-- [ ] 4.3 Run `tla/run.sh` and compare the game step and the end of `ST_SEND` in `machine_step()` with their actions in `tla/`. Verify that every case gives its expected result and no branch differs.
+- [x] 4.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
+- [x] 4.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before (13623 bytes) and after. Result: 15337 bytes (46.8% of flash); data 524 to 545 bytes.
+- [x] 4.3 Run `tla/run.sh` and compare the game step and the end of `ST_SEND` in `machine_step()` with their actions in `tla/`. Verify that every case gives its expected result and no branch differs.
 
 ## 5. Manual checks on the board
 
