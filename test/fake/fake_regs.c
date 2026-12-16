@@ -17,8 +17,12 @@ volatile fake_PIE1_t    fake_PIE1;
 volatile fake_IPR1_t    fake_IPR1;
 volatile fake_T0CON_t   fake_T0CON;
 volatile fake_T1CON_t   fake_T1CON;
+volatile fake_TXSTA_t   fake_TXSTA;
+volatile fake_RCSTA_t   fake_RCSTA;
+volatile fake_BAUDCON_t fake_BAUDCON;
 
 volatile unsigned char TMR0L, TMR1H, TMR1L;
+volatile unsigned char SPBRG, SPBRGH, TXREG, RCREG;
 
 /* ---- 資料 EEPROM ---- */
 unsigned char fake_eeprom[256];

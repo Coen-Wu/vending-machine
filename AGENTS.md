@@ -72,7 +72,7 @@ make -C test sanitize       # all tests, with address and undefined-behaviour ch
 - `EXTRA_CFLAGS` adds compiler flags. Changing flags does not trigger a rebuild, so add `-B`: `make -B -C test EXTRA_CFLAGS=-Werror`. On macOS use `EXTRA_CFLAGS="-Werror -Wno-deprecated-declarations"`, because Apple's headers mark `sprintf` as deprecated.
 - Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
 
-Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
+Not covered: `main.c` (hardware setup only) and `isr.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules; `bt.c` is tested in `test_bt.c`, together with the real `account.c`. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
 ### Formal model (TLA+)
 
@@ -80,14 +80,13 @@ Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c
 
 ```bash
 tla/run.sh                  # all cases, about 2 minutes
-tla/run.sh asis-refine      # one case
+tla/run.sh firmware-cap9    # one case
 ```
 
 It needs Java and `tla2tools.jar`, taken from the VS Code TLA+ extension unless `TLA2TOOLS` gives its path. It exits non-zero if a case does not give its expected result. CI does not run it.
 
-- The firmware as written does **not** implement `Design`: the `asis-refine`, `asis-login` and `asis-session` cases are expected to fail. Money can be lost, or a new login cancelled, when coins, logins and purchases overlap. `Firmware.tla` lists four corrections under `Fixes`; they pass in the model but are not in the C code yet.
+- `Firmware` implements `Design`, and every case is expected to pass. That depends on four things in the C code, listed at the top of `Firmware.tla`: coins are credited first, money that `account_add()` refuses stays in `credit`, the login state comes from `account_is_logged_in()`, and `bt_task()` waits while a `BUY` is pending.
 - The model is written by hand, so nothing detects that it no longer matches the C code. When a change affects states, money, logins, Bluetooth events, coin counting or when dispensing starts and ends, update the matching module in the same change and run `tla/run.sh`. Change `Design.tla` only when the intended behaviour changes.
-- When one of the four corrections goes into the C code, make it unconditional in the model and update the cases in `run.sh`.
 - If TLC finds a counterexample, reproduce it as a failing test in `test/` before fixing the code.
 - A pass covers only the small bounds in `run.sh`, and not power loss or real timing. Do not weaken a property or a bound just to make a case pass.
 
@@ -129,7 +128,8 @@ Behaviour that spans modules:
 - At power-on `servo_update()` starts one motor every `SERVO_START_MS` to limit the current. Until all eight run (about 4 s), `servo_busy()` is 1 and `servo_dispense()` refuses, but `servo_is_busy()` is 0.
 - Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes. A phone `BUY` is already paid for when `bt_buy_event()` reports it, so `machine.c` must dispense it or refund it.
 - During `ST_SEND` the loop only runs `servo_update()` and `bt_task()`: phone commands are still answered, but coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
-- Event functions (`read_button`, `sensor_coin_take`, `bt_*_event`) report each event once and consume it. The loop deliberately calls some of them just to discard stale events.
+- Event functions (`read_button`, `sensor_coin_take`, `bt_*_event`) report each event once and consume it. The loop reads buttons even when it ignores them, to discard stale presses. Coins are credited right after `sensor_coin_take()`, before any branch that could leave them behind; money that `account_add()` refuses stays in `credit`.
+- `bt.c` changes the login state as soon as it handles a command, while `machine.c` sees events later. So a login event only says that somebody logged in; whether anybody is logged in now comes from `account_is_logged_in()`, and there is no logout event. After charging a `BUY`, `bt_task()` handles no more input until `bt_buy_event()` has taken it.
 - Temporary messages go through `show_temp()`, which returns to `draw_screen()` on a timer. Call it after `enter()`, since `enter()` clears the active message and redraws.
 
 ### Interrupts and timing

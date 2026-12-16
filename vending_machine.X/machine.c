@@ -127,6 +127,45 @@ static void try_buy(void)
     enter(ST_SEND);
 }
 
+/*
+ * 把剛偵測到的硬幣記下來。要在處理登入、登出、購買之前做，那些分支才不會把硬幣漏掉。
+ * 帳戶模式存進帳戶，其他時候（和帳戶收不下時）留在機器上；
+ * 待機時就算已經有登入在等，也先放機器上，登入時再整筆存進去。
+ */
+static void credit_coins(unsigned char coins, unsigned long now)
+{
+    unsigned int value = (unsigned int)coins * 10u;
+    unsigned char stored = (state == ST_ACCOUNT) && account_add(value);
+
+    if (!stored) credit += value;
+    if (state == ST_IDLE) return;               /* 待機由 enter() 重畫 */
+    last_action = now;
+    if (state == ST_ACCOUNT && !stored) {
+        char l2[17];
+        sprintf(l2, "Credit $%u", credit);
+        show_temp("Account full", l2, NOTICE_SHOW_MS);
+    } else if (!msg_active) {
+        draw_screen();
+    }
+}
+
+/* 登入：機器上的額度整筆存進帳戶，裝不下就全部留著。沒有額度時 account_add() 也回傳 0，要先分開 */
+static void login_with_credit(void)
+{
+    char l2[17] = "";
+
+    if (credit > 0) {
+        if (account_add(credit)) {
+            sprintf(l2, "Saved $%u", credit);
+            credit = 0;
+        } else {
+            sprintf(l2, "Account full");
+        }
+    }
+    enter(ST_ACCOUNT);
+    show_temp("Login OK", l2, NOTICE_SHOW_MS);
+}
+
 /* 商品鍵 / 確認鍵處理（CASH、ACCOUNT 共用） */
 static void handle_button(unsigned char b)
 {
@@ -150,7 +189,7 @@ static unsigned char handle_bt_purchase(void)
     last_action = millis();
     sold_out = (stock[item - 1] == 0);
     if (sold_out || !servo_dispense(item - 1)) {
-        account_add(price[item - 1]);
+        if (!account_add(price[item - 1])) credit += price[item - 1];
         sprintf(reply, "REFUND,BAL=%u\r\n", account_balance());
         bt_send(reply);
         show_temp(sold_out ? "Sold out" : "Busy", "Refunded", ERROR_SHOW_MS);
@@ -205,19 +244,16 @@ void machine_step(void)
     }
 
     coins = sensor_coin_take();
+    if (coins) credit_coins(coins, now);
     btn = read_button();
     if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
-    if (state != ST_ACCOUNT) (void)bt_logout_event();   /* 丟掉未登入時的舊登出事件 */
 
+    /* 登入事件只表示「有新的登入」，現在是不是還登入要問 account：手機可能在出貨中登入又斷線 */
     switch (state) {
     case ST_IDLE:
-        if (bt_login_event()) {
-            enter(ST_ACCOUNT);
-            account_add(credit);
-            credit = 0;
-            show_temp("Login OK", "", NOTICE_SHOW_MS);
+        if (bt_login_event() && account_is_logged_in()) {
+            login_with_credit();
         } else if (coins) {
-            credit += (unsigned int)coins * 10u;
             enter(ST_CASH);
         } else if (btn != 0 && credit > 0) {
             enter(ST_CASH);             /* 用留下的額度繼續買；這次按鍵不算選擇 */
@@ -225,19 +261,9 @@ void machine_step(void)
         break;
 
     case ST_CASH:
-        if (bt_login_event()) {
-            char l2[17];
-            sprintf(l2, "Saved $%u", credit);
-            account_add(credit);
-            credit = 0;
-            enter(ST_ACCOUNT);
-            show_temp("Login OK", l2, NOTICE_SHOW_MS);
+        if (bt_login_event() && account_is_logged_in()) {
+            login_with_credit();
             break;
-        }
-        if (coins) {
-            credit += (unsigned int)coins * 10u;
-            last_action = now;
-            if (!msg_active) draw_screen();
         }
         if (btn != 0) {
             last_action = now;
@@ -254,22 +280,17 @@ void machine_step(void)
         break;
 
     case ST_ACCOUNT:
-        (void)bt_login_event();         /* 已登入：丟掉重複的登入事件 */
+        if (bt_login_event()) sel = 0;  /* 可能換人了，不留上一個人選的商品；畫面由同時來的餘額事件重畫 */
         if (handle_bt_purchase()) break;
         if (bt_balance_event()) {
             last_action = now;
             if (!msg_active) draw_screen();
         }
-        if (bt_logout_event() || now - last_action >= IDLE_TIMEOUT_MS) {
+        if (!account_is_logged_in() || now - last_action >= IDLE_TIMEOUT_MS) {
             account_logout();
             enter(ST_IDLE);
             show_temp("Logged out", "", NOTICE_SHOW_MS);
             break;
-        }
-        if (coins) {
-            account_add((unsigned int)coins * 10u);
-            last_action = now;
-            if (!msg_active) draw_screen();
         }
         if (btn != 0) {
             last_action = now;

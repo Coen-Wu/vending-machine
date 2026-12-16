@@ -33,8 +33,8 @@ Store(a, n) ==
 InsertCoin == /\ inbox' = inbox + 1 /\ inserted' = inserted + 1
               /\ UNCHANGED <<mode, user, credit, bal, order, slot, from, stock, sold>>
 
-CreditCoins == \E n \in 1..inbox :
-    /\ inbox' = inbox - n /\ Store(user, n)
+CreditCoins == \E n \in 1..inbox :      \* to the account only in account mode
+    /\ inbox' = inbox - n /\ Store(IF mode = "ACCOUNT" THEN user ELSE None, n)
     /\ UNCHANGED <<mode, user, order, slot, from, stock, sold, inserted>>
 
 \* ---- Login and logout: may happen in any mode, the mode follows later ----

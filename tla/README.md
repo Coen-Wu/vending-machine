@@ -5,7 +5,7 @@ Three levels, each a refinement of the one above:
     Ledger      money only moves, it never vanishes or appears
       ^  Design!ImplementsLedger
     Design      the state diagram: login, coins, buying, refunds
-      ^  Firmware!ImplementsDesign     (holds only with the proposed fixes)
+      ^  Firmware!ImplementsDesign
     Firmware    vending_machine.X: main loop, interrupts, event flags
 
 | File | Contents |
@@ -20,7 +20,7 @@ Three levels, each a refinement of the one above:
 | `run.sh`, `base.cfg.in` | runs every case with its own generated settings; does not use the `.cfg` files above |
 
     TLA2TOOLS=/path/to/tla2tools.jar ./run.sh               # all cases, about 2 minutes
-    TLA2TOOLS=/path/to/tla2tools.jar ./run.sh asis-refine   # one case
+    TLA2TOOLS=/path/to/tla2tools.jar ./run.sh firmware-cap9 # one case
 
 If `TLA2TOOLS` is unset, the jar of the VS Code TLA+ extension is used. Logs and traces go
 to `$OUT` (default `$TMPDIR/vending-tla`).
@@ -28,9 +28,8 @@ to `$OUT` (default `$TMPDIR/vending-tla`).
 | Cases | Meaning | Expected |
 |---|---|---|
 | `ledger-*`, `design-*` | levels 1 and 2, and level 2 => level 1 | pass |
-| `fixed-*` | firmware with all four fixes (listed in `Firmware.tla`) => level 2 | pass |
-| `asis-*` | firmware as written | `basic`, `progress` pass; the others give a counterexample |
-| `without-*` | one fix left out | counterexample |
+| `firmware-cap*` | level 3 => level 2, and that the mode follows the real login state | pass |
+| `firmware-progress` | level 3 does not get stuck: dispensing ends, purchases and coins are handled | pass |
 
 `cap2` cases lower the account limit so that it is reached.
 
