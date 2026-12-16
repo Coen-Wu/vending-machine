@@ -1442,7 +1442,7 @@ static void slowest_valid_reaction_is_the_first_record(void)
     buy_until_game(0);
     (void)wait_for_go();
     react_after(GAME_GO_MS - 1);
-    TEST_ASSERT_EQUAL_STRING("Time 1.99s", line1);
+    ASSERT_SCREEN("Congratulations!", "New Record 1.99s");
 }
 
 static void reaction_at_the_limit_is_too_slow(void)
@@ -1469,7 +1469,7 @@ static void end_game(void)
 static void slower_reaction_shows_the_best_time(void)
 {
     play(300);
-    TEST_ASSERT_EQUAL_STRING("Time 0.30s", line1);
+    ASSERT_SCREEN("Congratulations!", "New Record 0.30s");
     end_game();
     play(420);
     ASSERT_SCREEN("Time 0.42s", "Best 0.30s");
@@ -1616,15 +1616,19 @@ static void prize_text_blinks_before_dispensing(void)
     (void)wait_for_go();
     react_after(300);
     for (i = 0; i < PRIZE_BLINKS; i++) {
-        ASSERT_SCREEN("Time 0.30s", i % 2 == 0 ? "Record! Free #4" : "");
+        ASSERT_SCREEN(i % 2 == 0 ? "Congratulations!" : "", i % 2 == 0 ? "New Record 0.30s" : "");
         run_ms(PRIZE_BLINK_MS - 1);
-        ASSERT_SCREEN("Time 0.30s", i % 2 == 0 ? "Record! Free #4" : "");
+        ASSERT_SCREEN(i % 2 == 0 ? "Congratulations!" : "", i % 2 == 0 ? "New Record 0.30s" : "");
         TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
         TEST_ASSERT_EQUAL(1, machine_is_busy());    /* 手機購買回 BUSY */
         run_ms(1);
     }
-    ASSERT_SCREEN("Dispensing...", "Please wait");
+    ASSERT_SCREEN("Enjoy Item #4", "for Free!");
     TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    run_ms(DISPENSE_MS - 1);
+    ASSERT_SCREEN("Enjoy Item #4", "for Free!");
+    run_ms(1);
+    ASSERT_SCREEN("Thank you!", "Take your item");
 }
 
 static void buttons_and_coins_wait_while_the_prize_text_blinks(void)
@@ -1647,7 +1651,7 @@ static void record_wins_a_free_item_from_slot_4(void)
     buy_until_game(10);
     (void)wait_for_go();
     react_after(300);
-    ASSERT_SCREEN("Time 0.30s", "Record! Free #4");
+    ASSERT_SCREEN("Congratulations!", "New Record 0.30s");
     wait_prize();
     TEST_ASSERT_EQUAL(1, machine_is_busy());
     finish_dispensing();
@@ -1691,7 +1695,7 @@ static void only_a_faster_reaction_wins_again(void)
     TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
     end_game();
     play(299);
-    ASSERT_SCREEN("Time 0.29s", "Record! Free #4");
+    ASSERT_SCREEN("Congratulations!", "New Record 0.29s");
     wait_prize();
 }
 
@@ -1725,11 +1729,29 @@ static void record_without_stock_is_kept_but_wins_nothing(void)
     unsigned char i;
     for (i = 0; i < 5; i++) sell(4);
     play(300);
-    ASSERT_SCREEN("Time 0.30s", "New record!");
+    ASSERT_SCREEN("Congratulations!", "New Record 0.30s");
+    run_ms(PRIZE_BLINK_MS);
+    ASSERT_SCREEN("", "");
+    run_ms(PRIZE_SHOW_MS - PRIZE_BLINK_MS - 1);
+    ASSERT_SCREEN("Congratulations!", "New Record 0.30s");
     TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
-    end_game();
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
     play(420);
     ASSERT_SCREEN("Time 0.42s", "Best 0.30s");
+}
+
+static void login_stops_the_blinking_without_a_prize(void)
+{
+    unsigned char i;
+    for (i = 0; i < 5; i++) sell(4);
+    play(300);
+    login();
+    for (i = 0; i < 10; i++) {
+        ASSERT_SCREEN("Login OK", "");
+        run_ms(100);
+    }
 }
 
 static void phone_purchase_comes_before_a_prize(void)
@@ -1875,6 +1897,7 @@ int main(void)
     RUN_TEST(game_after_the_next_purchase_follows_a_prize);
     RUN_TEST(prize_lowers_the_stock_but_is_not_a_sale);
     RUN_TEST(record_without_stock_is_kept_but_wins_nothing);
+    RUN_TEST(login_stops_the_blinking_without_a_prize);
     RUN_TEST(phone_purchase_comes_before_a_prize);
     RUN_TEST(coin_comes_before_a_prize);
     return UNITY_END();

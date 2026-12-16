@@ -24,12 +24,14 @@ One commit.
 
 - [x] 3.3 After the first board test the user asked for a blinking text before the prize. Change the prize tests to expect 2.1 s of blinking without gate movement, also with a phone purchase in between, and verify that they fail because slot 4 runs at once. Then implement it as described in `design.md`, update `README.md` and the comment in `tla/Servo.tla`, and verify that `make -C test` passes.
 
+- [x] 3.4 The user then chose new screens. Change the tests to the two screens in the spec, also with slot 4 empty, and verify that they fail because of the old texts. Then implement them as described in `design.md`, update `README.md`, and verify that `make -C test` passes.
+
 ## 4. Final checks
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
 
 - [x] 4.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
-- [x] 4.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before (13623 bytes) and after. Result: 15337 bytes (46.8% of flash); data 524 to 545 bytes.
+- [x] 4.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before (13623 bytes) and after. Result: 15337 bytes (46.8% of flash) with the first prize screen; see the pull request for the final size.
 - [x] 4.3 Run `tla/run.sh` and compare the game step and the end of `ST_SEND` in `machine_step()` with their actions in `tla/`. Verify that every case gives its expected result and no branch differs.
 
 ## 5. Manual checks on the board
@@ -39,4 +41,4 @@ One commit with the ticked tasks. Any fix these checks lead to gets its own comm
 - [x] 5.3 Buy with credit left over and press an item button during the game. Look for: the item is selected at once.
 - [x] 5.4 Log in, buy from the phone and win a prize. Look for: `BAL` answers only the price of the purchase less.
 - [x] 5.5 After a game on the idle screen, block the beam long, long, short. Look for: the admin menu still opens, and button 1 does not count the prizes.
-- [ ] 5.6 Win a prize again after 3.3. Look for: `Record! Free #4` blinks for about 2 seconds and is easy to read, no gate moves until it stops, then one item from slot 4.
+- [ ] 5.6 After power-on, win a prize. Look for: `Congratulations!` and `New Record` with the time blink four times and are easy to read, no gate moves until then, then `Enjoy Item #4` and one item from slot 4.

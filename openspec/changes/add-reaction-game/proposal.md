@@ -12,11 +12,11 @@ A small game after each purchase makes the demo more fun. It already works on th
 - The admin pattern is ignored during the game, and free items are not counted as sold.
 - The TLA+ model gains the free item, the first way to dispense without payment.
 
-Kept from `feature/ir`: texts, times, the free slot, and that the first valid reaction after power-on always wins, because there is no record yet.
+Kept from `feature/ir`: the other texts, times, the free slot, and that the first valid reaction after power-on always wins, because there is no record yet.
 
 Changed from `feature/ir`:
 
-- The prize is not dispensed at once. `Record! Free #4` blinks for about 2 seconds first, so the player sees what was won.
+- A record blinks `Congratulations!` and `New Record 0.30s` for about 2 seconds. Only then is the prize dispensed, with `Enjoy Item #4` and `for Free!` on the screen.
 - Any other message, such as a refund, cancels a game that has not started yet.
 
 Out of scope:
