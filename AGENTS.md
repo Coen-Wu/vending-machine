@@ -7,6 +7,27 @@ Vending machine firmware for a PIC18F4520 (internal oscillator, 8 MHz), written 
 - `vending_machine.X/`: the actual firmware.
 - `servo_test.X/`: a standalone single-file program for tuning the dispenser gates on hardware. Edit the parameters at the top of its `main.c` (`MODE`, `TEST_SLOT`, pulse widths), reflash, and carry the tuned values over by hand: pulse widths to `vending_machine.X/servo.c`, step times to `servo.h`. They share no code, and they currently differ: `servo_test` still has the older dispense sequence, rear gate widths and step times.
 
+## Branches
+
+- `main` is the stable version used for demos. Never commit to it or open a feature pull request against it. It only receives merges from `develop`, when the user decides that a tested `develop` is ready to demo.
+- `develop` is where feature development lands. Start every branch from an up-to-date `origin/develop` and open its pull request against `develop`. GitHub defaults to `main`, so set the base explicitly: `gh pr create --base develop`.
+- Name branches by type, like the commits: `feature/...`, `fix/...`, `docs/...`, `chore/...`.
+
+## OpenSpec workflow
+
+Plan new features, behaviour changes and larger tooling or refactoring work as an OpenSpec change before writing code. Small edits that change no behaviour, such as documentation fixes, do not need one.
+
+- `openspec/specs/` describes how the machine behaves today, one folder per capability. It covers only what past changes have specified, so a missing spec does not mean missing behaviour.
+- `openspec/changes/<name>/` holds one planned change: `proposal.md`, `design.md`, `tasks.md` and its spec updates in `specs/`. A change that leaves the machine's behaviour as it is sets `skip_specs: true` in its `.openspec.yaml` instead of adding specs.
+- `openspec/config.yaml` holds the project's rules for writing and applying changes. Edit the rules there rather than repeating them here.
+
+Each step has a skill in `.agents/skills/`; they need the `openspec` CLI. Start with `openspec` when unsure which one fits.
+
+1. **Explore** (`openspec-explore`, optional): think the problem through without writing code.
+2. **Propose** (`openspec-propose`): write the proposal, specs, design and tasks, then stop for the user to review them. Use `openspec-update-change` to revise them.
+3. **Apply** (`openspec-apply-change`): once the user decides to implement, commit the planning files on their own, then work through `tasks.md` test first, in small commits, ticking tasks as they are done. Leave board checks unticked until the user has done them.
+4. **Archive** (`openspec-archive-change`): when the change is finished, merge its spec updates into `openspec/specs/` and move it to `openspec/changes/archive/`. Do not move the folder by hand.
+
 ## Build
 
 The projects are normally built and flashed from MPLAB X (XC8 v4.00, PICkit 4). There is no linter.
