@@ -29,4 +29,4 @@ There is nothing to check on the board unless 2.3 leads to a firmware fix.
 ## Workflow follow-up
 
 - Propose the XC8 compile job as a separate change.
-- Ask the repository owner whether the check can be made required on `main`.
+- Ask the repository owner whether the check can be made required on `main` and `develop`.

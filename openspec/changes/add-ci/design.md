@@ -7,7 +7,7 @@ See `proposal.md` for the motivation. What shapes the approach:
 - `test/Makefile` sets `CFLAGS` with `:=`, including the include paths, so passing `CFLAGS=...` on the command line would drop them.
 - Test programs are rebuilt when a source file changes, not when the compiler flags change.
 - The tests have only been run with Apple clang on macOS. There they pass with warnings as errors and with both sanitizers, except that Apple's headers mark `sprintf` as deprecated. gcc on Linux has not been tried.
-- Pull requests here are sometimes stacked: PR 2 targets PR 1's branch, not `main`.
+- Pull requests here are sometimes stacked: PR 2 was opened against PR 1's branch. Both were then merged into `develop`, not `main`.
 
 ## Goals / Non-Goals
 
@@ -49,9 +49,9 @@ Alternative: one job per check. Each would start its own machine to do a few sec
 
 It stays out of plain `make -C test`, which keeps running only the unit tests.
 
-### Run on every pull request and on `main`
+### Run on every pull request, and on `main` and `develop`
 
-The triggers are `pull_request` without a branch filter, so stacked pull requests are checked too, and `push` to `main`. Running on every push to every branch would check most commits twice.
+The triggers are `pull_request` without a branch filter, so stacked pull requests are checked too, and `push` to `main` and `develop`, the two branches that pull requests are merged into. Running on every push to every branch would check most commits twice.
 
 A new push to a pull request cancels its older run. The job has read-only access to the repository, a 10-minute limit, and a fixed Ubuntu version so that the compiler does not change unannounced.
 
@@ -60,4 +60,4 @@ A new push to a pull request cancels its older run. The job has read-only access
 - [gcc reports warnings that clang does not, for example about `sprintf` into the 17-byte LCD buffers] → Check whether the text can really overflow. If it can, fix it test-first in its own commit. If not, turn off only that warning, with a comment saying why.
 - [CI is green but the firmware does not compile] → Say so in `AGENTS.md` and keep the manual XC8 check until the follow-up change.
 - [A red check does not block merging] → Agree in the team not to merge on red. The owner can make it required if the repository's plan allows it.
-- [Pull requests opened earlier are not checked] → The workflow must be in the base branch. PR 2 is checked from its next run after that.
+- [Pull requests opened earlier are not checked] → The workflow must be in the base branch. They are checked from their next run after that.

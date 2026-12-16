@@ -44,7 +44,7 @@ Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c
 
 ### CI
 
-GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main`:
+GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main` or `develop`:
 
 | Step | Command |
 |---|---|

@@ -6,7 +6,7 @@ The unit tests only help if someone remembers to run them before merging. Nothin
 
 ## What Changes
 
-- Add a GitHub Actions workflow that runs on every pull request, whatever its base branch, and on every push to `main`.
+- Add a GitHub Actions workflow that runs on every pull request, whatever its base branch, and on every push to `main` or `develop`.
 - Run three checks on Linux:
   - the unit tests, with compiler warnings treated as errors;
   - the same tests with the address and undefined-behaviour sanitizers;
@@ -36,4 +36,4 @@ None.
 - **Tests:** `test/Makefile` gains a variable for extra compiler flags and two targets. `make -C test` works as before.
 - **Firmware:** no intended change. If gcc on Linux reports a real problem, the fix gets its own commit.
 - **Dependencies:** GitHub Actions and its `actions/checkout` action. The repository is private, so runs count towards the owner's Actions minutes.
-- **Merge order:** needs the `test/` folder from PR 1. Independent of PR 2.
+- **Merge order:** none. PR 1, which added the `test/` folder, and PR 2 are already merged into `develop`.
