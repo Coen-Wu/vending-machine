@@ -29,7 +29,7 @@ The workflow only checks out the code and calls `make`. The steps are separate s
 
 | Step | Command |
 |---|---|
-| Unit tests | `make -C test EXTRA_CFLAGS=-Werror` |
+| Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
 | Sanitizers | `make -C test sanitize` |
 | MPLAB X file list | `make -C test check-project` |
 
@@ -57,7 +57,7 @@ A new push to a pull request cancels its older run. The job has read-only access
 
 ## Risks / Trade-offs
 
-- [gcc reports warnings that clang does not, for example about `sprintf` into the 17-byte LCD buffers] → Check whether the text can really overflow. If it can, fix it test-first in its own commit. If not, turn off only that warning, with a comment saying why.
+- [gcc reports warnings that clang does not, for example about `sprintf` into the 17-byte LCD buffers] → Check whether the text can really overflow. If it can, fix it test-first in its own commit. If not, turn off only that warning, with a comment saying why. The first run reported one: `Item %u sold out` in `machine.c`. It cannot overflow, because `sel` is only 1-4, so CI keeps `format-overflow` as a warning that does not fail the run. The cost is that a real overflow in a line no test reaches would only be a warning too.
 - [CI is green but the firmware does not compile] → Say so in `AGENTS.md` and keep the manual XC8 check until the follow-up change.
 - [A red check does not block merging] → Agree in the team not to merge on red. The owner can make it required if the repository's plan allows it.
 - [Pull requests opened earlier are not checked] → The workflow must be in the base branch. They are checked from their next run after that.

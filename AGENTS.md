@@ -48,9 +48,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull r
 
 | Step | Command |
 |---|---|
-| Unit tests | `make -C test EXTRA_CFLAGS=-Werror` |
+| Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
 | Sanitizers | `make -C test sanitize` |
 | MPLAB X file list | `make -C test check-project` |
+
+`format-overflow` stays a warning because gcc cannot tell that `sel` is only 1-4 and expects `Item %u sold out` to overflow its LCD buffer. Read that warning when you change LCD text; the sanitizers catch an overflow only if a test reaches it.
 
 CI does not run XC8, so it stays green when `main.c`, `isr.c` or `bt.c` does not compile. Run the compile check above before merging firmware changes.
 
