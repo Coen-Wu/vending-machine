@@ -280,7 +280,7 @@ void machine_step(void)
         break;
 
     case ST_ACCOUNT:
-        (void)bt_login_event();         /* 已登入：丟掉重複的登入事件 */
+        if (bt_login_event()) sel = 0;  /* 可能換人了，不留上一個人選的商品；畫面由同時來的餘額事件重畫 */
         if (handle_bt_purchase()) break;
         if (bt_balance_event()) {
             last_action = now;

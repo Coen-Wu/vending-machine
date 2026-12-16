@@ -922,6 +922,26 @@ static void refund_that_does_not_fit_stays(void)
     ASSERT_SCREEN("Insert coin", "Credit $10");
 }
 
+/* ---- 換人登入 ---- */
+
+static void new_login_clears_the_selection(void)
+{
+    balance = 30;
+    login();
+    wait_notice();
+    press(1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+
+    balance = 50;                       /* 換成另一個帳戶登入，bt.c 同時會有餘額事件 */
+    phone_logs_in();
+    balance_pending = 1;
+    run_ms(1);
+    press(OK_BUTTON);
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    TEST_ASSERT_EQUAL(50, balance);
+    ASSERT_SCREEN("Account $50", "Select item");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -980,5 +1000,6 @@ int main(void)
     RUN_TEST(credit_that_does_not_fit_stays_from_idle);
     RUN_TEST(coin_that_does_not_fit_stays);
     RUN_TEST(refund_that_does_not_fit_stays);
+    RUN_TEST(new_login_clears_the_selection);
     return UNITY_END();
 }
