@@ -18,7 +18,8 @@
 #define GAME_RESULT_MS      2500u   /* 小遊戲結果顯示時間 */
 #define PRIZE_BLINK_MS      300u    /* 新紀錄的訊息閃爍：亮或暗各多久 */
 #define PRIZE_BLINKS        7u      /* 亮暗共幾次，奇數，最後停在亮 */
-#define PRIZE_HOLD_MS       1500u   /* 閃完後，獎品畫面停多久才出貨 */
+#define RECORD_HOLD_MS      1500u   /* 最後一次亮起後停多久 */
+#define PRIZE_HOLD_MS       1500u   /* 新紀錄的訊息結束後，獎品畫面停多久才出貨 */
 
 /* 回到剛開機的狀態並畫出待機畫面
  * 要在所有模組初始化和 interrupts_enable() 之後呼叫，因為會用到 millis() */

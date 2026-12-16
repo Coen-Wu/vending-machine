@@ -259,7 +259,7 @@ static void show_record(void)
     char l2[17];
 
     record_text(l2);
-    show_temp("Congratulations!", l2, PRIZE_BLINK_MS * PRIZE_BLINKS);
+    show_temp("Congratulations!", l2, PRIZE_BLINK_MS * (PRIZE_BLINKS - 1u) + RECORD_HOLD_MS);
     blink = 1;
     blink_t0 = msg_t0;
 }
@@ -275,7 +275,8 @@ static void blink_step(unsigned long now)
         blink = 2;
         lcd_show("", "");
     } else {
-        blink = 1;
+        /* 最後一次亮起就不再閃，停到訊息結束 */
+        blink = (blink_t0 - msg_t0 < PRIZE_BLINK_MS * (PRIZE_BLINKS - 1u));
         record_text(l2);
         lcd_show("Congratulations!", l2);
     }

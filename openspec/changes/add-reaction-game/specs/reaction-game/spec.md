@@ -33,7 +33,7 @@ The machine SHALL measure the time from `GO!` until the beam is blocked. A beam 
 - **THEN** the screen shows `Too slow!`
 
 ### Requirement: A record wins a free item
-A valid time shorter than every earlier one since power-on SHALL become the record. The machine SHALL then blink `Congratulations!` and `New Record <time>` together for about 2 seconds. If slot 4 has stock, it SHALL next show `Enjoy Item #4` and `for Free!`, and after 1.5 seconds dispense one item from it without charging anybody. The first valid time after power-on SHALL be a record.
+A valid time shorter than every earlier one since power-on SHALL become the record. The machine SHALL then blink `Congratulations!` and `New Record <time>` together four times, the last time staying for 1.5 seconds. If slot 4 has stock, it SHALL next show `Enjoy Item #4` and `for Free!`, and after 1.5 seconds dispense one item from it without charging anybody. The first valid time after power-on SHALL be a record.
 
 #### Scenario: New record
 - **WHEN** the record is 0.42 s, the customer has $10 credit and blocks the beam 0.30 s after `GO!`

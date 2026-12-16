@@ -1461,9 +1461,11 @@ static void play(unsigned int ms)
     react_after(ms);
 }
 
+#define PRIZE_SHOW_MS  (PRIZE_BLINK_MS * (PRIZE_BLINKS - 1) + RECORD_HOLD_MS)
+
 static void end_game(void)
 {
-    run_ms(PRIZE_BLINK_MS * PRIZE_BLINKS + PRIZE_HOLD_MS + DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
+    run_ms(PRIZE_SHOW_MS + PRIZE_HOLD_MS + DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
 }
 
 static void slower_reaction_shows_the_best_time(void)
@@ -1600,7 +1602,6 @@ static void admin_pattern_does_not_count_during_the_game(void)
 
 /* ---- 小遊戲的獎品 ---- */
 
-#define PRIZE_SHOW_MS  (PRIZE_BLINK_MS * PRIZE_BLINKS)
 
 /* 新紀錄閃完、獎品畫面停完，返回時第 4 道剛開始出貨 */
 static void wait_prize(void)
@@ -1617,7 +1618,7 @@ static void prize_text_blinks_before_dispensing(void)
     react_after(300);
     for (i = 0; i < PRIZE_BLINKS; i++) {
         ASSERT_SCREEN(i % 2 == 0 ? "Congratulations!" : "", i % 2 == 0 ? "New Record 0.30s" : "");
-        run_ms(PRIZE_BLINK_MS - 1);
+        run_ms((i == PRIZE_BLINKS - 1 ? RECORD_HOLD_MS : PRIZE_BLINK_MS) - 1);
         ASSERT_SCREEN(i % 2 == 0 ? "Congratulations!" : "", i % 2 == 0 ? "New Record 0.30s" : "");
         TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
         TEST_ASSERT_EQUAL(1, machine_is_busy());    /* 手機購買回 BUSY */
