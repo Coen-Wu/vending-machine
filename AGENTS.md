@@ -42,6 +42,18 @@ make -C test sanitize       # all tests, with address and undefined-behaviour ch
 
 Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main`:
+
+| Step | Command |
+|---|---|
+| Unit tests | `make -C test EXTRA_CFLAGS=-Werror` |
+| Sanitizers | `make -C test sanitize` |
+| MPLAB X file list | `make -C test check-project` |
+
+CI does not run XC8, so it stays green when `main.c`, `isr.c` or `bt.c` does not compile. Run the compile check above before merging firmware changes.
+
 ### Test first
 
 For any new behaviour or bug fix in firmware logic:

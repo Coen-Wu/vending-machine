@@ -13,8 +13,8 @@ One commit per task, two in total.
 
 One commit for 2.1 and 2.2. Any fix that 2.3 leads to gets its own commit.
 
-- [ ] 2.1 Add `.github/workflows/ci.yml` with the triggers, limits and three steps from `design.md`. Verify that the file is valid YAML and that each command in it runs locally from the repo root.
-- [ ] 2.2 Add a CI section to `AGENTS.md` (what runs, when, the local commands, and that XC8 is not covered) and a short note to the README's test section. Verify that the documented commands match the workflow.
+- [x] 2.1 Add `.github/workflows/ci.yml` with the triggers, limits and three steps from `design.md`. Verify that the file is valid YAML and that each command in it runs locally from the repo root.
+- [x] 2.2 Add a CI section to `AGENTS.md` (what runs, when, the local commands, and that XC8 is not covered) and a short note to the README's test section. Verify that the documented commands match the workflow.
 - [ ] 2.3 After the user agrees to push, open a pull request and check the run on GitHub. Verify that all three steps ran and are green, handling any gcc warning as described in `design.md`.
 
 ## 3. Final checks
