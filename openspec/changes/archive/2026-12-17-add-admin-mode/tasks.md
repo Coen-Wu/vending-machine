@@ -37,6 +37,6 @@ One commit with the ticked tasks. Any fix these checks lead to gets its own comm
 
 The sensor, its wiring and the pattern already work on the board with `feature/ir`. These checks cover what is rewritten here.
 
-- [ ] 5.1 On the idle screen, block the beam long, long, short. Look for: the menu opens as easily as with `feature/ir`.
-- [ ] 5.2 Buy item 3, open the menu and press 1, 2 and 3. Look for: `3:1`, `Restocked`, and the right number of accounts, each followed by the menu.
-- [ ] 5.3 Insert a coin with the menu open, then log in from the phone. Look for: `Login OK` and `Saved $10`.
+- [x] 5.1 On the idle screen, block the beam long, long, short. Look for: the menu opens as easily as with `feature/ir`.
+- [x] 5.2 Buy item 3, open the menu and press 1, 2 and 3. Look for: `3:1`, `Restocked`, and the right number of accounts, each followed by the menu.
+- [x] 5.3 Insert a coin with the menu open, then log in from the phone. Look for: `Login OK` and `Saved $10`.
