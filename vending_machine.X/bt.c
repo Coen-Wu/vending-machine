@@ -305,3 +305,6 @@ unsigned char bt_balance_event(void)
     balance_event = 0;
     return e;
 }
+
+/* CI failure test, do not merge */
+int ci_failure_test(void) { return undeclared_name; }
