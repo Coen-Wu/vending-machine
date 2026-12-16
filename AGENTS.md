@@ -19,7 +19,7 @@ mkdir -p build/cli && (cd build/cli && /Applications/microchip/xc8/v4.00/bin/xc8
 
 Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Expected messages for `vending_machine`: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. The MPLAB project also reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash; keep those two settings together.
 
-A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry.
+A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry. `make -C test check-project` does: it compares the `.c` and `.h` files with that list.
 
 ## Tests
 
@@ -28,6 +28,7 @@ Unit tests in `test/` use Unity (ThrowTheSwitch). They compile the firmware modu
 ```bash
 make -C test                # all tests
 make -C test test_button    # one test program
+make -C test sanitize       # all tests, with address and undefined-behaviour checks
 ```
 
 - `test/fake/xc.h` replaces `<xc.h>`: registers are plain variables and nothing happens by itself, so tests set pins and call the `*_isr()` functions directly. Add registers there when a module needs a new one.
@@ -36,9 +37,24 @@ make -C test test_button    # one test program
 - The fake `xc.h` models the data EEPROM (`fake_eeprom[]`); every other register is a plain variable.
 - Module statics persist within a test program; `setUp()`, which Unity runs before every test, must bring the module back to a known state.
 - To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
+- `EXTRA_CFLAGS` adds compiler flags. Changing flags does not trigger a rebuild, so add `-B`: `make -B -C test EXTRA_CFLAGS=-Werror`. On macOS use `EXTRA_CFLAGS="-Werror -Wno-deprecated-declarations"`, because Apple's headers mark `sprintf` as deprecated.
 - Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
 
 Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main` or `develop`:
+
+| Step | Command |
+|---|---|
+| Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
+| Sanitizers | `make -C test sanitize` |
+| MPLAB X file list | `make -C test check-project` |
+
+`format-overflow` stays a warning because gcc cannot tell that `sel` is only 1-4 and expects `Item %u sold out` to overflow its LCD buffer. Read that warning when you change LCD text; the sanitizers catch an overflow only if a test reaches it.
+
+CI does not run XC8, so it stays green when `main.c`, `isr.c` or `bt.c` does not compile. Run the compile check above before merging firmware changes.
 
 ### Test first
 
