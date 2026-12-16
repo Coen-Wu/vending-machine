@@ -151,7 +151,7 @@ Constraints that follow from this:
 | Pins | Use |
 |---|---|
 | RB0 | Coin IR sensor, INT0, active low |
-| RB1 | Reserved for a future drop sensor (INT1, not enabled) |
+| RB1 | IR beam sensor for admin mode, polled, active low (INT1 not enabled) |
 | RB2-RB5, RA4 | Item buttons 1-4, confirm (5); 3-pin button modules, active high |
 | RC0-RC3 | Front gate servos for slots 1-4 |
 | RA0-RA3 | Rear gate servos for slots 1-4 |

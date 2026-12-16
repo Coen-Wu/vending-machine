@@ -11,8 +11,8 @@ One commit. From here until group 3 the model describes the firmware this change
 
 One commit.
 
-- [ ] 2.1 Add tests to `test/test_sensor.c`: RB1 is an input after `sensor_init()`; low for 20 ms reports blocked; high for 20 ms reports free; shorter changes are ignored; coin counting is not affected. Add an empty `sensor_beam_blocked()` that returns 0 so that they compile, and verify that the blocked case fails.
-- [ ] 2.2 Implement `sensor_beam_blocked()`, and update the comments in `sensor.c`, `sensor.h` and `isr.c` and the RB1 rows in the pin tables of `README.md` and `AGENTS.md`. Verify that `make -C test` passes and no text still reserves RB1 for a drop sensor.
+- [x] 2.1 Add tests to `test/test_sensor.c`: RB1 is an input after `sensor_init()`; low for 20 ms reports blocked; high for 20 ms reports free; shorter changes are ignored; coin counting is not affected. Add an empty `sensor_beam_blocked()` that returns 0 so that they compile, and verify that the blocked case fails.
+- [x] 2.2 Implement `sensor_beam_blocked()`, and update the comments in `sensor.c`, `sensor.h` and `isr.c` and the RB1 rows in the pin tables of `README.md` and `AGENTS.md`. Verify that `make -C test` passes and no text still reserves RB1 for a drop sensor.
 
 ## 3. Admin mode
 
