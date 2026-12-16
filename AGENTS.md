@@ -75,15 +75,16 @@ Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main` or `develop`:
 
-| Step | Command |
-|---|---|
-| Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
-| Sanitizers | `make -C test sanitize` |
-| MPLAB X file list | `make -C test check-project` |
+| Job | Step | Command |
+|---|---|---|
+| Host tests | Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
+| Host tests | Sanitizers | `make -C test sanitize` |
+| Host tests | MPLAB X file list | `make -C test check-project` |
+| XC8 compile | Compile firmware | `make -C test xc8` |
 
 `format-overflow` stays a warning because gcc cannot tell that `sel` is only 1-4 and expects `Item %u sold out` to overflow its LCD buffer. Read that warning when you change LCD text; the sanitizers catch an overflow only if a test reaches it.
 
-CI does not run XC8, so it stays green when `main.c`, `isr.c` or `bt.c` does not compile. Run the compile check above before merging firmware changes.
+The XC8 job downloads the compiler and device pack from Microchip, or takes them from the cache. If its download or unpack step fails, the problem is not in the code. Their versions and checksums are in the workflow; keep the versions the same as in the Build section.
 
 ### Test first
 

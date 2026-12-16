@@ -14,7 +14,7 @@ One commit for 2.2 and 2.3. Any fix that 2.4 leads to gets its own commit.
 
 - [x] 2.1 Get the team's decision on using XC8 in CI under its licence (see `design.md`). Verify that the answer is recorded in `design.md`. If it is no, stop here and keep only group 1.
 - [ ] 2.2 Add the XC8 job to `.github/workflows/ci.yml` with the fixed versions, checksums, cache and separate steps from `design.md`. Verify that the file is valid YAML and that both checksums match the published files.
-- [ ] 2.3 Update the CI section of `AGENTS.md` and the README note, which say that CI does not compile with XC8. Verify that no sentence still says so and that the documented command matches the workflow.
+- [x] 2.3 Update the CI section of `AGENTS.md` and the README note, which say that CI does not compile with XC8. Verify that no sentence still says so and that the documented command matches the workflow.
 - [ ] 2.4 After the user agrees to push, open a pull request into `develop` and check the run. Verify that both jobs are green, that the program size matches the local result, and that a second run uses the cache.
 - [ ] 2.5 Show on GitHub that the job can fail: push a compile error in `bt.c` on a throwaway branch with a draft pull request, after the user agrees. Verify that only the XC8 job goes red, then close the pull request and delete the branch.
 
