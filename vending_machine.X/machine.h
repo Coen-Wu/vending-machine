@@ -12,6 +12,10 @@
 #define BEAM_GAP_MS         2000u   /* 兩下之間隔這麼久就要重來 */
 #define ADMIN_TIMEOUT_MS    60000u  /* 管理者模式 1 分鐘沒操作 */
 #define ADMIN_SHOW_MS       3000u   /* 管理者模式的查詢結果顯示時間 */
+#define GAME_WAIT_MIN_MS    1500u   /* 小遊戲開始後，最快多久出現 GO */
+#define GAME_WAIT_MAX_MS    3500u   /* 最慢多久出現 GO */
+#define GAME_GO_MS          2000u   /* GO 出現後多久沒擋就算太慢 */
+#define GAME_RESULT_MS      2500u   /* 小遊戲結果顯示時間 */
 
 /* 回到剛開機的狀態並畫出待機畫面
  * 要在所有模組初始化和 interrupts_enable() 之後呼叫，因為會用到 millis() */

@@ -8,6 +8,7 @@
  * 時間只在兩次 machine_step() 之間前進，除非測試設定 tick_mid_pass。
  */
 #include <stdio.h>
+#include <string.h>
 #include <xc.h>
 #include "unity.h"
 #include "clock.h"
@@ -205,6 +206,13 @@ static void wait_notice(void)
     run_ms(NOTICE_SHOW_MS);
 }
 
+/* 等買完的 Thank you! 和後面的小遊戲都結束（最慢出現 GO、沒有反應），回到主畫面 */
+static void wait_thanks(void)
+{
+    wait_notice();
+    run_ms(GAME_WAIT_MAX_MS + GAME_GO_MS + GAME_RESULT_MS);
+}
+
 /* 等錯誤訊息消失，回到主畫面 */
 static void wait_error(void)
 {
@@ -338,7 +346,7 @@ static void each_item_takes_its_price_and_runs_only_its_slot(void)
         finish_dispensing();
         ASSERT_SCREEN("Thank you!", "Take your item");
         TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
-        wait_notice();
+        wait_thanks();
         ASSERT_SCREEN(left[item - 1], "Select item");
     }
 }
@@ -349,7 +357,7 @@ static void remaining_credit_can_buy_again(void)
     insert_coin();
     buy(3);
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     buy(4);
     TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
 }
@@ -359,7 +367,7 @@ static void spending_all_credit_returns_to_idle(void)
     insert_coin();
     buy(3);
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     ASSERT_SCREEN("Insert coin", "or BT login");
 }
 
@@ -383,7 +391,7 @@ static void sold_out_item_is_refused(void)
         buy(3);
         TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
         finish_dispensing();
-        wait_notice();
+        wait_thanks();
     }
     insert_coin();
     buy(3);
@@ -409,7 +417,7 @@ static void each_slot_starts_with_its_own_stock(void)
             buy(item);
             TEST_ASSERT_EQUAL_HEX8(1u << (item - 1), busy_slots());
             finish_dispensing();
-            wait_notice();
+            wait_thanks();
         }
         buy(item);
         TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
@@ -535,7 +543,7 @@ static void messages_disappear_after_their_time(void)
     run_ms(NOTICE_SHOW_MS - 1);
     ASSERT_SCREEN("Thank you!", "Take your item");
     run_ms(1);
-    ASSERT_SCREEN("Insert coin", "or BT login");
+    ASSERT_SCREEN("Bonus game!", "Block beam on GO");
 }
 
 static void coin_during_a_message_counts_without_hiding_it(void)
@@ -605,7 +613,7 @@ static void purchase_takes_money_from_the_account(void)
     TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
     finish_dispensing();
     ASSERT_SCREEN("Thank you!", "Take your item");
-    wait_notice();
+    wait_thanks();
     ASSERT_SCREEN("Account $10", "Select item");    /* 仍然是登入狀態 */
 }
 
@@ -717,7 +725,7 @@ static void phone_purchase_is_dispensed_without_paying_again(void)
     TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
     finish_dispensing();
     ASSERT_SCREEN("Thank you!", "Take your item");
-    wait_notice();
+    wait_thanks();
     ASSERT_SCREEN("Account $30", "Select item");
     TEST_ASSERT_EQUAL_STRING("", sent);             /* 沒有退款 */
 }
@@ -731,7 +739,7 @@ static void sold_out_phone_purchase_is_refunded(void)
     for (i = 0; i < 5; i++) {
         phone_buy(3, 10);
         finish_dispensing();
-        wait_notice();
+        wait_thanks();
     }
     phone_buy(3, 10);
     ASSERT_SCREEN("Sold out", "Refunded");
@@ -827,7 +835,7 @@ static void buttons_while_dispensing_do_not_buy_again(void)
     ASSERT_SCREEN("Dispensing...", "Please wait");
     TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     ASSERT_SCREEN("Cash $10", "Select item");
 }
 
@@ -841,7 +849,7 @@ static void only_first_coin_counts_while_dispensing(void)
     coin_edge();
     ASSERT_SCREEN("Dispensing...", "Please wait");
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     ASSERT_SCREEN("Cash $10", "Select item");
 }
 
@@ -997,7 +1005,7 @@ static void login_and_disconnect_during_a_cash_purchase(void)
     phone_logs_out();
     finish_dispensing();
     run_ms(1);
-    wait_notice();
+    wait_thanks();
     ASSERT_SCREEN("Cash $10", "Select item");
     TEST_ASSERT_EQUAL(0, balance);
 }
@@ -1101,7 +1109,7 @@ static void pattern_started_before_a_coin_does_not_continue_after_it(void)
     insert_coin();
     buy(3);                             /* 額度用完，出貨後回到待機 */
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     block_beam(200);
     run_ms(500);
     ASSERT_SCREEN("Insert coin", "or BT login");
@@ -1199,7 +1207,7 @@ static void sell(unsigned char item)
     if (item <= 2) insert_coin();
     buy(item);
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
 }
 
 /* 查詢結果顯示 3 秒後回到選單 */
@@ -1227,11 +1235,11 @@ static void admin_shows_sales_from_cash_account_and_phone(void)
     balance = 20;
     buy(3);
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     phone_buy(4, PRICE_ITEM4);
     run_ms(1);
     finish_dispensing();
-    wait_notice();
+    wait_thanks();
     logout();
     wait_notice();
     open_admin();
@@ -1317,6 +1325,279 @@ static void admin_shows_the_number_of_accounts(void)
     assert_returns_to_menu_after_3_s();
 }
 
+/* ---- 反應力小遊戲 ---- */
+
+#define BEAM_DEBOUNCE_MS  20
+#define GO_TEXT           "      GO!"
+#define ASSERT_GAME_STARTED()  ASSERT_SCREEN("Bonus game!", "Block beam on GO")
+
+/* 等到 GO! 出現，回傳等了多久 */
+static unsigned int wait_for_go(void)
+{
+    unsigned int ms = 0;
+    while (strcmp(line1, GO_TEXT) != 0 && ms <= GAME_WAIT_MAX_MS) {
+        run_ms(1);
+        ms++;
+    }
+    TEST_ASSERT_EQUAL_STRING(GO_TEXT, line1);
+    return ms;
+}
+
+/* GO! 剛出現時呼叫：讓機器在 ms 毫秒後確認光束被擋（包含 20 ms 防彈跳），再放開 */
+static void react_after(unsigned int ms)
+{
+    run_ms(ms - BEAM_DEBOUNCE_MS - 1);
+    PORTBbits.RB1 = 0;
+    run_ms(BEAM_DEBOUNCE_MS + 1);
+    PORTBbits.RB1 = 1;
+}
+
+/* 現金買商品 3，返回時遊戲剛開始，機器上剩 left 元 */
+static void buy_until_game(unsigned int left)
+{
+    unsigned int paid;
+    for (paid = 0; paid < left + PRICE_ITEM3; paid += 10) insert_coin();
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+}
+
+static void game_starts_after_a_cash_purchase(void)
+{
+    buy_until_game(0);
+    ASSERT_GAME_STARTED();
+    (void)wait_for_go();
+    ASSERT_SCREEN(GO_TEXT, "");
+}
+
+static void game_starts_after_account_and_phone_purchases(void)
+{
+    balance = 20;
+    login();
+    wait_notice();
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+    ASSERT_GAME_STARTED();
+    phone_buy(3, PRICE_ITEM3);
+    finish_dispensing();
+    wait_notice();
+    ASSERT_GAME_STARTED();
+}
+
+static void go_appears_after_a_varying_wait(void)
+{
+    unsigned int i, ms, shortest = 60000, longest = 0;
+    for (i = 0; i < 8; i++) {
+        setUp();
+        run_ms(i * 300);
+        buy_until_game(0);
+        ms = wait_for_go();
+        TEST_ASSERT_TRUE(ms >= 1500 && ms <= 3500);
+        if (ms < shortest) shortest = ms;
+        if (ms > longest) longest = ms;
+    }
+    TEST_ASSERT_TRUE(longest - shortest > 1000);
+}
+
+static void blocking_before_go_is_too_early(void)
+{
+    buy_until_game(0);
+    run_ms(1000);
+    PORTBbits.RB1 = 0;
+    run_ms(BEAM_DEBOUNCE_MS + 1);
+    ASSERT_SCREEN("Too early!", "Wait for GO");
+    PORTBbits.RB1 = 1;
+    run_ms(GAME_RESULT_MS - 1);
+    ASSERT_SCREEN("Too early!", "Wait for GO");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void hand_already_in_the_beam_is_too_early(void)
+{
+    insert_coin();
+    buy(3);
+    PORTBbits.RB1 = 0;
+    finish_dispensing();
+    wait_notice();
+    run_ms(1);
+    ASSERT_SCREEN("Too early!", "Wait for GO");
+}
+
+static void no_reaction_is_too_slow(void)
+{
+    buy_until_game(10);
+    (void)wait_for_go();
+    run_ms(GAME_GO_MS - 1);
+    ASSERT_SCREEN(GO_TEXT, "");
+    run_ms(1);
+    ASSERT_SCREEN("Too slow!", "");
+    run_ms(GAME_RESULT_MS);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void slowest_valid_reaction_is_the_first_record(void)
+{
+    buy_until_game(0);
+    (void)wait_for_go();
+    react_after(GAME_GO_MS - 1);
+    TEST_ASSERT_EQUAL_STRING("Time 1.99s", line1);
+}
+
+static void reaction_at_the_limit_is_too_slow(void)
+{
+    buy_until_game(0);
+    (void)wait_for_go();
+    react_after(GAME_GO_MS);
+    ASSERT_SCREEN("Too slow!", "");
+}
+
+/* 用 ms 毫秒玩一次，結果訊息（和獎品）結束後回到主畫面 */
+static void play(unsigned int ms)
+{
+    buy_until_game(0);
+    (void)wait_for_go();
+    react_after(ms);
+}
+
+static void end_game(void)
+{
+    run_ms(DISPENSE_MS + NOTICE_SHOW_MS + GAME_RESULT_MS);
+}
+
+static void slower_reaction_shows_the_best_time(void)
+{
+    play(300);
+    TEST_ASSERT_EQUAL_STRING("Time 0.30s", line1);
+    end_game();
+    play(420);
+    ASSERT_SCREEN("Time 0.42s", "Best 0.30s");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    end_game();
+    play(300);                          /* 一樣快不算破紀錄 */
+    ASSERT_SCREEN("Time 0.30s", "Best 0.30s");
+}
+
+static void selecting_an_item_ends_the_game(void)
+{
+    buy_until_game(10);
+    press(3);
+    ASSERT_SCREEN("Item 3  $10", "Press OK");
+    block_beam(100);
+    run_ms(4000);
+    ASSERT_SCREEN("Item 3  $10", "Press OK");
+}
+
+static void coin_ends_the_game(void)
+{
+    buy_until_game(0);
+    (void)wait_for_go();
+    insert_coin();
+    ASSERT_SCREEN("Cash $10", "Select item");
+    block_beam(100);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void login_ends_the_game(void)
+{
+    buy_until_game(10);
+    login();
+    ASSERT_SCREEN("Login OK", "Saved $10");
+    wait_notice();
+    ASSERT_SCREEN("Account $10", "Select item");
+}
+
+static void logout_ends_the_game(void)
+{
+    balance = 20;
+    login();
+    wait_notice();
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+    ASSERT_GAME_STARTED();
+    logout();
+    ASSERT_SCREEN("Logged out", "");
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void coin_during_thank_you_from_idle_cancels_the_game(void)
+{
+    insert_coin();
+    buy(3);
+    finish_dispensing();
+    coin_edge();
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    run_ms(NOTICE_SHOW_MS + 100);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void coin_during_thank_you_with_credit_keeps_the_game(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(3);
+    finish_dispensing();
+    coin_edge();
+    wait_notice();
+    ASSERT_GAME_STARTED();
+    press(3);
+    press(OK_BUTTON);
+    finish_dispensing();
+    wait_thanks();
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void another_login_during_thank_you_cancels_the_game(void)
+{
+    balance = 20;
+    login();
+    wait_notice();
+    buy(3);
+    finish_dispensing();
+    phone_logs_in();
+    balance_pending = 1;
+    wait_notice();
+    ASSERT_SCREEN("Account $10", "Select item");
+}
+
+static void refund_during_thank_you_cancels_the_game(void)
+{
+    unsigned char i;
+    balance = 100;
+    login();
+    wait_notice();
+    for (i = 0; i < 4; i++) {
+        phone_buy(3, PRICE_ITEM3);
+        finish_dispensing();
+        wait_thanks();
+    }
+    phone_buy(3, PRICE_ITEM3);
+    finish_dispensing();
+    phone_buy(3, PRICE_ITEM3);
+    ASSERT_SCREEN("Sold out", "Refunded");
+    wait_error();
+    ASSERT_SCREEN("Account $50", "Select item");
+}
+
+static void admin_pattern_does_not_count_during_the_game(void)
+{
+    buy_until_game(0);
+    block_beam(1200);                   /* 太早，遊戲結束 */
+    run_ms(GAME_RESULT_MS);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    block_beam(1200);
+    run_ms(500);
+    block_beam(200);
+    run_ms(500);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1398,5 +1679,23 @@ int main(void)
     RUN_TEST(restocking_fills_every_slot_and_keeps_the_rest);
     RUN_TEST(sold_count_stops_at_999);
     RUN_TEST(admin_shows_the_number_of_accounts);
+    RUN_TEST(game_starts_after_a_cash_purchase);
+    RUN_TEST(game_starts_after_account_and_phone_purchases);
+    RUN_TEST(go_appears_after_a_varying_wait);
+    RUN_TEST(blocking_before_go_is_too_early);
+    RUN_TEST(hand_already_in_the_beam_is_too_early);
+    RUN_TEST(no_reaction_is_too_slow);
+    RUN_TEST(slowest_valid_reaction_is_the_first_record);
+    RUN_TEST(reaction_at_the_limit_is_too_slow);
+    RUN_TEST(slower_reaction_shows_the_best_time);
+    RUN_TEST(selecting_an_item_ends_the_game);
+    RUN_TEST(coin_ends_the_game);
+    RUN_TEST(login_ends_the_game);
+    RUN_TEST(logout_ends_the_game);
+    RUN_TEST(coin_during_thank_you_from_idle_cancels_the_game);
+    RUN_TEST(coin_during_thank_you_with_credit_keeps_the_game);
+    RUN_TEST(another_login_during_thank_you_cancels_the_game);
+    RUN_TEST(refund_during_thank_you_cancels_the_game);
+    RUN_TEST(admin_pattern_does_not_count_during_the_game);
     return UNITY_END();
 }
