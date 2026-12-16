@@ -7,7 +7,7 @@ No firmware logic changes, so no unit test comes first. Each check is instead sh
 One commit per task, two in total.
 
 - [x] 1.1 In `test/Makefile`, add `EXTRA_CFLAGS` and the `sanitize` target with its own output folder, and document both in the header comment and the Tests section of `AGENTS.md`. Verify that `make -C test` and `make -C test sanitize` pass, that a test without its `RUN_TEST()` line fails with `-Werror`, and that a temporary write past the end of an LCD buffer fails `sanitize`. On macOS also pass `-Wno-deprecated-declarations` when trying `-Werror`.
-- [ ] 1.2 Add `test/check_project.sh` and the `check-project` target, and mention it in `AGENTS.md` where it says a new `.c` file must be added to the MPLAB project. Verify that it passes now, and that it fails and names the file both when a `.c` file is added on disk only and when an entry is listed without a file.
+- [x] 1.2 Add `test/check_project.sh` and the `check-project` target, and mention it in `AGENTS.md` where it says a new `.c` file must be added to the MPLAB project. Verify that it passes now, and that it fails and names the file both when a `.c` file is added on disk only and when an entry is listed without a file.
 
 ## 2. Add the workflow
 

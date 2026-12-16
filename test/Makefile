@@ -2,6 +2,7 @@
 #   make -C test                 全部測試
 #   make -C test test_button     只跑一支
 #   make -C test sanitize        全部測試，並檢查陣列越界和未定義行為
+#   make -C test check-project   檢查 MPLAB X 專案有沒有漏掉檔案
 # EXTRA_CFLAGS 可以加編譯選項，例如 CI 用 -Werror 把警告當成錯誤。
 # 只改選項不會重新編譯，所以在自己電腦上要加 -B：
 #   make -B -C test EXTRA_CFLAGS=-Werror
@@ -25,7 +26,7 @@ EXTRA_CFLAGS :=
 CFLAGS := -std=c99 -Wall -Wextra -g -Ifake -Iunity -I. -I$(FW) $(EXTRA_CFLAGS)
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all
 
-.PHONY: all sanitize $(TESTS)
+.PHONY: all sanitize check-project $(TESTS)
 
 # 某支測試失敗時仍跑完其他的，最後才回報失敗
 all:
@@ -35,6 +36,9 @@ all:
 # 放在另一個資料夾，才不會拿到沒加檢查的舊執行檔
 sanitize:
 	@$(MAKE) --no-print-directory all OUT=$(OUT)-sanitize EXTRA_CFLAGS="$(SANITIZE) $(EXTRA_CFLAGS)"
+
+check-project:
+	@sh check_project.sh
 
 $(TESTS): %: $(OUT)/%
 	@echo "== $@"

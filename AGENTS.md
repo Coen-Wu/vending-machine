@@ -19,7 +19,7 @@ mkdir -p build/cli && (cd build/cli && /Applications/microchip/xc8/v4.00/bin/xc8
 
 Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Expected messages for `vending_machine`: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. The MPLAB project also reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash; keep those two settings together.
 
-A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry.
+A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry. `make -C test check-project` does: it compares the `.c` and `.h` files with that list.
 
 ## Tests
 
