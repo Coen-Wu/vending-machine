@@ -45,3 +45,4 @@ operations:
       - "Follow the Test first section of AGENTS.md: run each new test and see it fail for the expected reason before implementing"
       - "Commit in small steps as the work goes, never the whole change in one commit. Each commit covers one step, includes its tests, docs and ticked tasks, and passes `make -C test`. Deciding to implement covers these commits, so do not ask for each one"
       - "Leave manual board check tasks unchecked until the user says they have done them"
+      - "Archive a finished change in the same pull request as its code. If every task is done, suggest archiving before opening the pull request. If some tasks need the pull request, such as CI checks, suggest it as the last commit before merging. If board checks are still open, leave the change active"
