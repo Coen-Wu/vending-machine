@@ -135,11 +135,35 @@ static void try_buy(void)
 static void credit_coins(unsigned char coins, unsigned long now)
 {
     unsigned int value = (unsigned int)coins * 10u;
+    unsigned char stored = (state == ST_ACCOUNT) && account_add(value);
 
-    if (state != ST_ACCOUNT || !account_add(value)) credit += value;
+    if (!stored) credit += value;
     if (state == ST_IDLE) return;               /* 待機由 enter() 重畫 */
     last_action = now;
-    if (!msg_active) draw_screen();
+    if (state == ST_ACCOUNT && !stored) {
+        char l2[17];
+        sprintf(l2, "Credit $%u", credit);
+        show_temp("Account full", l2, NOTICE_SHOW_MS);
+    } else if (!msg_active) {
+        draw_screen();
+    }
+}
+
+/* 登入：機器上的額度整筆存進帳戶，裝不下就全部留著。沒有額度時 account_add() 也回傳 0，要先分開 */
+static void login_with_credit(void)
+{
+    char l2[17] = "";
+
+    if (credit > 0) {
+        if (account_add(credit)) {
+            sprintf(l2, "Saved $%u", credit);
+            credit = 0;
+        } else {
+            sprintf(l2, "Account full");
+        }
+    }
+    enter(ST_ACCOUNT);
+    show_temp("Login OK", l2, NOTICE_SHOW_MS);
 }
 
 /* 商品鍵 / 確認鍵處理（CASH、ACCOUNT 共用） */
@@ -165,7 +189,7 @@ static unsigned char handle_bt_purchase(void)
     last_action = millis();
     sold_out = (stock[item - 1] == 0);
     if (sold_out || !servo_dispense(item - 1)) {
-        account_add(price[item - 1]);
+        if (!account_add(price[item - 1])) credit += price[item - 1];
         sprintf(reply, "REFUND,BAL=%u\r\n", account_balance());
         bt_send(reply);
         show_temp(sold_out ? "Sold out" : "Busy", "Refunded", ERROR_SHOW_MS);
@@ -228,10 +252,7 @@ void machine_step(void)
     switch (state) {
     case ST_IDLE:
         if (bt_login_event()) {
-            enter(ST_ACCOUNT);
-            account_add(credit);
-            credit = 0;
-            show_temp("Login OK", "", NOTICE_SHOW_MS);
+            login_with_credit();
         } else if (coins) {
             enter(ST_CASH);
         } else if (btn != 0 && credit > 0) {
@@ -241,12 +262,7 @@ void machine_step(void)
 
     case ST_CASH:
         if (bt_login_event()) {
-            char l2[17];
-            sprintf(l2, "Saved $%u", credit);
-            account_add(credit);
-            credit = 0;
-            enter(ST_ACCOUNT);
-            show_temp("Login OK", l2, NOTICE_SHOW_MS);
+            login_with_credit();
             break;
         }
         if (btn != 0) {

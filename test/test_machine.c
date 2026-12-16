@@ -88,6 +88,7 @@ void account_logout(void)
 unsigned char account_add(unsigned int amount)
 {
     if (!logged_in || amount == 0) return 0;
+    if (amount > ACC_BAL_MAX - balance) return 0;
     balance += amount;
     return 1;
 }
@@ -534,7 +535,7 @@ static void login_from_idle_moves_kept_credit_into_account(void)
     insert_coin();
     run_ms(IDLE_TIMEOUT_MS);
     login();
-    ASSERT_SCREEN("Login OK", "");
+    ASSERT_SCREEN("Login OK", "Saved $10");
     TEST_ASSERT_EQUAL(60, balance);
     logout();
     wait_notice();
@@ -866,6 +867,61 @@ static void coin_and_phone_purchase_together(void)
     TEST_ASSERT_EQUAL(10, balance);
 }
 
+/* ---- 帳戶裝不下的錢留在機器上 ---- */
+
+static void credit_that_does_not_fit_stays_from_cash(void)
+{
+    balance = 9990;
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Account full");
+    TEST_ASSERT_EQUAL(9990, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void credit_that_does_not_fit_stays_from_idle(void)
+{
+    balance = 9990;
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    login();
+    ASSERT_SCREEN("Login OK", "Account full");
+    TEST_ASSERT_EQUAL(9990, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void coin_that_does_not_fit_stays(void)
+{
+    balance = 9990;
+    login();
+    wait_notice();
+    insert_coin();
+    ASSERT_SCREEN("Account full", "Credit $10");
+    TEST_ASSERT_EQUAL(9990, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void refund_that_does_not_fit_stays(void)
+{
+    balance = 9999;
+    login();
+    wait_notice();
+    servo_init();                                   /* 馬達還沒啟動，購買會退款 */
+    buy_pending = 1;                                /* 扣款後帳戶又被補滿 */
+    run_ms(1);
+    ASSERT_SCREEN("Busy", "Refunded");
+    TEST_ASSERT_EQUAL(9999, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -920,5 +976,9 @@ int main(void)
     RUN_TEST(coin_and_login_during_a_cash_purchase);
     RUN_TEST(coin_and_logout_together);
     RUN_TEST(coin_and_phone_purchase_together);
+    RUN_TEST(credit_that_does_not_fit_stays_from_cash);
+    RUN_TEST(credit_that_does_not_fit_stays_from_idle);
+    RUN_TEST(coin_that_does_not_fit_stays);
+    RUN_TEST(refund_that_does_not_fit_stays);
     return UNITY_END();
 }
