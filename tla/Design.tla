@@ -12,8 +12,10 @@ VARIABLES mode,       \* IDLE, CASH, ACCOUNT, SEND or ADMIN
           bal,        \* account balances
           order,      \* BLE purchase paid for but not dispensed: <<item, buyer>>
           slot, from, \* SEND only: product, and the mode that paid for it
+          game,       \* the reaction game is on (or about to start): a prize can be won
+          free,       \* SEND only: the product is a prize
           stock, sold, inserted
-vars == <<mode, user, inbox, credit, bal, order, slot, from, stock, sold, inserted>>
+vars == <<mode, user, inbox, credit, bal, order, slot, from, game, free, stock, sold, inserted>>
 
 NoOrder == <<0, None>>
 
@@ -21,7 +23,7 @@ Init == /\ mode = "IDLE" /\ user = None /\ order = NoOrder
         /\ inbox = 0 /\ credit = 0 /\ sold = 0
         /\ bal \in [Accounts -> 0..1] /\ inserted = SumOver(bal, Accounts)
         /\ stock = [i \in Items |-> InitStock]
-        /\ slot = 1 /\ from = "CASH"
+        /\ slot = 1 /\ from = "CASH" /\ game = FALSE /\ free = FALSE
 
 \* Money n goes to account a, or to the credit only if the account is missing or full
 Store(a, n) ==
@@ -66,7 +68,7 @@ CloseAccount ==                         \* ACCOUNT -> IDLE: logged out, or timeo
     /\ UNCHANGED <<inbox, credit, bal, order, slot, from, stock, sold, inserted>>
 
 OpenAdmin ==                            \* IDLE -> ADMIN, by the beam pattern
-    /\ mode = "IDLE" /\ mode' = "ADMIN"
+    /\ mode = "IDLE" /\ ~game /\ mode' = "ADMIN"
     /\ UNCHANGED <<user, inbox, credit, bal, order, slot, from, stock, sold, inserted>>
 
 CloseAdmin ==                           \* ADMIN -> IDLE: button 4, or timeout
@@ -79,7 +81,7 @@ Restock ==                              \* the operator has filled every slot
 
 StartDispensing(i) ==
     /\ stock[i] > 0 /\ mode' = "SEND" /\ slot' = i /\ from' = mode
-    /\ sold' = sold + Price[i]
+    /\ sold' = sold + Price[i] /\ game' = FALSE /\ free' = FALSE
 
 BuyWithCredit(i) ==                     \* CASH -> SEND
     /\ mode = "CASH" /\ credit >= Price[i] /\ credit' = credit - Price[i]
@@ -95,6 +97,7 @@ BuyWithAccount(i) ==                    \* ACCOUNT -> SEND, product buttons
 FinishDispensing ==                     \* SEND -> ACCOUNT / CASH / IDLE
     /\ mode = "SEND" /\ stock' = [stock EXCEPT ![slot] = @ - 1]
     /\ mode' = IF from = "ACCOUNT" THEN "ACCOUNT" ELSE IF credit > 0 THEN "CASH" ELSE "IDLE"
+    /\ game' = ~free /\ free' = FALSE         \* a game after a purchase, not after a prize
     /\ UNCHANGED <<user, inbox, credit, bal, order, slot, from, sold, inserted>>
 
 \* ---- BLE purchase: pay first, then dispense or refund the buyer ----
@@ -112,10 +115,25 @@ RefundOrder ==                          \* sold out, or the motors are not ready
     /\ order # NoOrder /\ Store(order[2], Price[order[1]]) /\ order' = NoOrder
     /\ UNCHANGED <<mode, user, inbox, slot, from, stock, sold, inserted>>
 
-Next == \/ InsertCoin \/ CreditCoins \/ Logout \/ \E a \in Accounts : Login(a)
-        \/ OpenCash \/ CloseCash \/ OpenAccount \/ CloseAccount \/ FinishDispensing
-        \/ \E i \in Items : BuyWithCredit(i) \/ BuyWithAccount(i) \/ PlaceOrder(i)
-        \/ DispenseOrder \/ RefundOrder \/ OpenAdmin \/ CloseAdmin \/ Restock
+\* ---- Reaction game: anything else that happens may end it ----
+WinPrize ==                             \* IDLE/CASH/ACCOUNT -> SEND, nobody pays
+    /\ game /\ order = NoOrder /\ mode \in {"IDLE", "CASH", "ACCOUNT"} /\ stock[Prize] > 0
+    /\ mode' = "SEND" /\ slot' = Prize /\ from' = mode /\ game' = FALSE /\ free' = TRUE
+    /\ UNCHANGED <<user, inbox, credit, bal, order, stock, sold, inserted>>
+
+EndGame == /\ game /\ game' = FALSE
+           /\ UNCHANGED <<mode, user, inbox, credit, bal, order, slot, from, free,
+                          stock, sold, inserted>>
+
+MayEndGame == game' \in {game, FALSE} /\ UNCHANGED free
+
+Next == \/ /\ \/ InsertCoin \/ CreditCoins \/ Logout \/ \E a \in Accounts : Login(a)
+              \/ OpenCash \/ CloseCash \/ OpenAccount \/ CloseAccount
+              \/ \E i \in Items : PlaceOrder(i)
+              \/ RefundOrder \/ OpenAdmin \/ CloseAdmin \/ Restock
+           /\ MayEndGame
+        \/ \E i \in Items : BuyWithCredit(i) \/ BuyWithAccount(i)
+        \/ DispenseOrder \/ FinishDispensing \/ WinPrize \/ EndGame
 
 Spec == Init /\ [][Next]_vars
 ----------------------------------------------------------------------------
@@ -123,6 +141,7 @@ TypeOK ==
     /\ mode \in {"IDLE", "CASH", "ACCOUNT", "SEND", "ADMIN"} /\ user \in Accounts \cup {None}
     /\ inbox \in Nat /\ credit \in Nat /\ sold \in Nat
     /\ bal \in [Accounts -> 0..BalMax] /\ stock \in [Items -> 0..InitStock]
+    /\ game \in BOOLEAN /\ free \in BOOLEAN
     /\ order \in {NoOrder} \cup (Items \X Accounts)
 
 NeverDispenseEmptySlot == mode = "SEND" => stock[slot] > 0
@@ -131,11 +150,17 @@ Diagram == { <<"IDLE","CASH">>, <<"IDLE","ACCOUNT">>, <<"CASH","IDLE">>,
              <<"CASH","ACCOUNT">>, <<"CASH","SEND">>, <<"ACCOUNT","IDLE">>,
              <<"ACCOUNT","SEND">>, <<"SEND","IDLE">>, <<"SEND","CASH">>,
              <<"SEND","ACCOUNT">>, <<"IDLE","ADMIN">>, <<"ADMIN","IDLE">>,
-             <<"ADMIN","ACCOUNT">> }
+             <<"ADMIN","ACCOUNT">>, <<"IDLE","SEND">> }
 FollowsDiagram == [][mode' # mode => <<mode, mode'>> \in Diagram]_vars
 
 StockGrowsOnlyInAdmin ==
     [][(\E i \in Items : stock'[i] > stock[i]) => mode = "ADMIN"]_vars
+
+\* A dispense that nobody paid for needs a game, and a game needs a paid dispense
+PrizeNeedsGame ==
+    [][(mode # "SEND" /\ mode' = "SEND" /\ sold' = sold) => game /\ mode # "ADMIN"]_vars
+GameNeedsPurchase ==
+    [][(~game /\ game') => mode = "SEND" /\ ~free]_vars
 
 \* Progress the implementation must provide; Spec itself only says what is allowed.
 Progress == /\ (mode = "SEND") ~> (mode # "SEND")

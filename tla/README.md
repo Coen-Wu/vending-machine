@@ -4,7 +4,7 @@ Three levels, each a refinement of the one above:
 
     Ledger      money only moves, it never vanishes or appears
       ^  Design!ImplementsLedger
-    Design      the state diagram: login, coins, buying, refunds, admin mode
+    Design      the state diagram: login, coins, buying, refunds, admin mode, prizes
       ^  Firmware!ImplementsDesign
     Firmware    vending_machine.X: main loop, interrupts, event flags
 
@@ -19,7 +19,7 @@ Three levels, each a refinement of the one above:
 | `Ledger.cfg`, `Design.cfg`, `Firmware.cfg` | TLC settings for running one level directly, e.g. from VS Code |
 | `run.sh`, `base.cfg.in` | runs every case with its own generated settings; does not use the `.cfg` files above |
 
-    TLA2TOOLS=/path/to/tla2tools.jar ./run.sh               # all cases, about 2 minutes
+    TLA2TOOLS=/path/to/tla2tools.jar ./run.sh               # all cases, about 4 minutes
     TLA2TOOLS=/path/to/tla2tools.jar ./run.sh firmware-cap9 # one case
 
 If `TLA2TOOLS` is unset, the jar of the VS Code TLA+ extension is used. Logs and traces go

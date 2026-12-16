@@ -7,6 +7,8 @@
  *   ST_SEND    : 已扣款，馬達出貨中
  *   ST_ADMIN   : 管理者模式，待機時用手擋遮斷器「長、長、短」進入
  *
+ * 買完一個商品後有反應力小遊戲，破紀錄就從第 4 道免費送一個，不動任何人的錢。
+ *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
  * 全部非阻塞，計時一律用 millis()。
  */
@@ -22,6 +24,7 @@
 #include "account.h"
 
 static const unsigned char stock_full[4] = {3, 3, 5, 5};   /* 開機時每個貨道的庫存 */
+#define PRIZE_SLOT 3                /* 獎品從第 4 道出 */
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static unsigned char stock[4];      /* 由 machine_init() 補滿 */
 static unsigned int sold[4];        /* 開機後各商品賣出幾個，斷電歸零 */
@@ -31,7 +34,9 @@ static unsigned int sold[4];        /* 開機後各商品賣出幾個，斷電�
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 
 static state_t  state;
-static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
+static state_t  send_from;          /* 進入 SEND 前的狀態 */
+static unsigned char send_free;     /* 1 = 這次出的是小遊戲的獎品 */
+static unsigned char prize_waiting; /* 獎品還沒出貨：2 = 新紀錄在閃，1 = 停在獎品畫面，0 = 開始出貨了 */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
 static unsigned char  send_slot;
@@ -40,6 +45,8 @@ static unsigned long sel_t0;             /* 選擇商品的時間（10 秒逾時
 static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
 static unsigned long msg_t0;
 static unsigned int msg_ms;
+static unsigned char blink;              /* 新紀錄的訊息正在閃：1 = 亮，2 = 暗，0 = 沒有在閃 */
+static unsigned long blink_t0;           /* 上次亮暗切換的時間 */
 
 /* 進入管理者模式的手勢 */
 static unsigned char beam_prev;          /* 上一圈有沒有被擋 */
@@ -47,18 +54,34 @@ static unsigned long beam_t0;            /* 上次擋住或放開的時間 */
 static unsigned char beam_counts;        /* 1 = 這一下是在待機畫面開始的，才算數 */
 static unsigned char beam_step;          /* 已經擋對幾下「長」（0..2） */
 
+/* 反應力小遊戲：疊在 IDLE / CASH / ACCOUNT 上面，不是另一個狀態，投幣、按鈕、登入照常處理 */
+typedef enum {
+    GAME_OFF,
+    GAME_PENDING,                        /* Thank you! 還在顯示，消失後開始 */
+    GAME_WAIT,                           /* 等 GO 出現 */
+    GAME_GO                              /* GO 已出現，正在計時 */
+} game_t;
+static game_t game;
+static unsigned long game_t0;            /* 這個階段開始的時間 */
+static unsigned int game_wait;           /* 這次等多久才出現 GO */
+static unsigned int best_ms;             /* 開機後的最佳反應時間；還沒有紀錄時是 GAME_GO_MS，第一次一定破紀錄 */
+
 /* 目前模式下可用的錢 */
 static unsigned int available(void)
 {
     return (state == ST_ACCOUNT) ? account_balance() : credit;
 }
 
-/* 依目前狀態畫 LCD 主畫面 */
+/* 依目前狀態畫 LCD 主畫面；客人的操作都會重畫，所以也在這裡結束遊戲 */
 static void draw_screen(void)
 {
     char l1[17], l2[17];
 
-    if (state == ST_SEND) {
+    game = GAME_OFF;
+    blink = 0;
+    if (state == ST_SEND && send_free) {
+        lcd_show("Enjoy Item #4", "for Free!");
+    } else if (state == ST_SEND) {
         lcd_show("Dispensing...", "Please wait");
     } else if (state == ST_ADMIN) {
         lcd_show("1 Sales 2 Stock", "3 Account 4 Exit");
@@ -81,9 +104,11 @@ static void draw_screen(void)
     }
 }
 
-/* 顯示暫時訊息 ms 毫秒，時間到自動回主畫面（不阻塞） */
+/* 顯示暫時訊息 ms 毫秒，時間到自動回主畫面（不阻塞）；也會結束遊戲 */
 static void show_temp(const char *l1, const char *l2, unsigned int ms)
 {
+    game = GAME_OFF;
+    blink = 0;
     lcd_show(l1, l2);
     msg_active = 1;
     msg_t0 = millis();
@@ -213,13 +238,100 @@ static unsigned char handle_bt_purchase(void)
     return 1;
 }
 
+/* 開始遊戲。開始的時間取決於客人按鍵的那一毫秒，所以猜不到 GO 什麼時候出現 */
+static void game_start(unsigned long now)
+{
+    lcd_show("Bonus game!", "Block beam on GO");
+    game = GAME_WAIT;
+    game_t0 = now;
+    game_wait = GAME_WAIT_MIN_MS + (unsigned int)(now % (GAME_WAIT_MAX_MS - GAME_WAIT_MIN_MS));
+}
+
+/* 新紀錄訊息的第二行，剛好 16 字 */
+static void record_text(char *l2)
+{
+    sprintf(l2, "New Record %u.%02us", best_ms / 1000u, (best_ms % 1000u) / 10u);
+}
+
+/* 新紀錄的訊息，兩行一起閃，時間到跟其他暫時訊息一樣結束 */
+static void show_record(void)
+{
+    char l2[17];
+
+    record_text(l2);
+    show_temp("Congratulations!", l2, PRIZE_BLINK_MS * (PRIZE_BLINKS - 1u) + RECORD_HOLD_MS);
+    blink = 1;
+    blink_t0 = msg_t0;
+}
+
+/* 新紀錄的訊息顯示時每圈呼叫，時間到就切換亮暗 */
+static void blink_step(unsigned long now)
+{
+    char l2[17];
+
+    if (now - blink_t0 < PRIZE_BLINK_MS) return;
+    blink_t0 += PRIZE_BLINK_MS;
+    if (blink == 1) {
+        blink = 2;
+        lcd_show("", "");
+    } else {
+        /* 最後一次亮起就不再閃，停到訊息結束 */
+        blink = (blink_t0 - msg_t0 < PRIZE_BLINK_MS * (PRIZE_BLINKS - 1u));
+        record_text(l2);
+        lcd_show("Congratulations!", l2);
+    }
+}
+
+/* 擋到光束了，反應時間 t 毫秒 */
+static void game_result(unsigned int t)
+{
+    char l1[17], l2[17];
+
+    sprintf(l1, "Time %u.%02us", t / 1000u, (t % 1000u) / 10u);
+    if (t >= best_ms) {
+        sprintf(l2, "Best %u.%02us", best_ms / 1000u, (best_ms % 1000u) / 10u);
+        show_temp(l1, l2, GAME_RESULT_MS);
+        return;
+    }
+    best_ms = t;
+    if (stock[PRIZE_SLOT] == 0 || servo_busy(PRIZE_SLOT)) {
+        show_record();
+        return;
+    }
+    send_slot = PRIZE_SLOT;
+    send_from = state;
+    send_free = 1;
+    enter(ST_SEND);                         /* 先進 SEND，閃爍時才不會被別的操作打斷 */
+    prize_waiting = 2;
+    show_record();
+}
+
+/* 遊戲的一圈。在處理完客人的操作之後才呼叫，所以同時發生時客人優先 */
+static void game_step(unsigned char blocked, unsigned long now)
+{
+    if (game == GAME_WAIT) {
+        if (blocked) {                          /* 包括手一直放在感測器前面 */
+            show_temp("Too early!", "Wait for GO", GAME_RESULT_MS);
+        } else if (now - game_t0 >= game_wait) {
+            lcd_show("      GO!", "");
+            game = GAME_GO;
+            game_t0 = now;
+        }
+    } else if (game == GAME_GO) {
+        if (now - game_t0 >= GAME_GO_MS) {
+            show_temp("Too slow!", "", GAME_RESULT_MS);
+        } else if (blocked) {
+            game_result((unsigned int)(now - game_t0));
+        }
+    }
+}
+
 /*
  * 看遮斷器的手勢，完成「長、長、短」時回傳 1。一下的長短等放開才知道。
- * ready = 正在顯示待機畫面；不是的話從頭來，之前開始的那一下也不算。
+ * blocked = 光束有沒有被擋，ready = 正在顯示待機畫面；不是的話從頭來，之前開始的那一下也不算。
  */
-static unsigned char admin_pattern(unsigned char ready, unsigned long now)
+static unsigned char admin_pattern(unsigned char blocked, unsigned char ready, unsigned long now)
 {
-    unsigned char blocked = sensor_beam_blocked();
     unsigned long len = now - beam_t0;          /* 目前這一下或空檔已經多久 */
 
     if (!ready) {
@@ -289,6 +401,8 @@ void machine_init(void)
     fill_stock();
     for (i = 0; i < 4; i++) sold[i] = 0;
     credit = 0;
+    send_free = prize_waiting = 0;
+    best_ms = GAME_GO_MS;
     beam_prev = beam_counts = beam_step = 0;
     enter(ST_IDLE);
 }
@@ -297,26 +411,36 @@ void machine_init(void)
 void machine_step(void)
 {
     unsigned long now;
-    unsigned char coins, btn, pattern;
+    unsigned char coins, btn, blocked, pattern;
 
     servo_update();
     bt_task();
     now = millis();
 
-    /* 暫時訊息到時間就回主畫面 */
+    /* 暫時訊息到時間就回主畫面；買完的 Thank you! 之後是遊戲 */
     if (msg_active && now - msg_t0 >= msg_ms) {
         msg_active = 0;
-        draw_screen();
+        if (game == GAME_PENDING) game_start(now);
+        else draw_screen();
     }
+    if (blink) blink_step(now);
 
     /* SEND 期間不讀硬幣、按鈕、藍牙事件：留到出貨完成後再處理 */
     if (state == ST_SEND) {
-        if (!servo_is_busy()) {
+        if (prize_waiting) {
+            if (!msg_active) {
+                prize_waiting--;
+                if (prize_waiting) show_temp("Enjoy Item #4", "for Free!", PRIZE_HOLD_MS);
+                else (void)servo_dispense(PRIZE_SLOT);  /* 得獎時確認過不忙，SEND 中也沒有別人會用 */
+            }
+        } else if (!servo_is_busy()) {
             if (stock[send_slot] > 0) stock[send_slot]--;
-            if (sold[send_slot] < SOLD_MAX) sold[send_slot]++;
+            if (!send_free && sold[send_slot] < SOLD_MAX) sold[send_slot]++;
             if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
             else enter(credit > 0 ? ST_CASH : ST_IDLE);
             show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);
+            if (!send_free) game = GAME_PENDING;    /* 獎品不再玩一次 */
+            send_free = 0;
         }
         return;
     }
@@ -325,7 +449,8 @@ void machine_step(void)
     if (coins) credit_coins(coins, now);
     btn = read_button();
     if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
-    pattern = admin_pattern(state == ST_IDLE && !msg_active, now);
+    blocked = sensor_beam_blocked();
+    pattern = admin_pattern(blocked, state == ST_IDLE && !msg_active && game == GAME_OFF, now);
 
     /* 登入事件只表示「有新的登入」，現在是不是還登入要問 account：手機可能在出貨中登入又斷線 */
     switch (state) {
@@ -361,7 +486,10 @@ void machine_step(void)
         break;
 
     case ST_ACCOUNT:
-        if (bt_login_event()) sel = 0;  /* 可能換人了，不留上一個人選的商品；畫面由同時來的餘額事件重畫 */
+        if (bt_login_event()) {         /* 可能換人了，不留上一個人選的商品和遊戲；畫面由同時來的餘額事件重畫 */
+            sel = 0;
+            game = GAME_OFF;
+        }
         if (handle_bt_purchase()) break;
         if (bt_balance_event()) {
             last_action = now;
@@ -401,4 +529,6 @@ void machine_step(void)
     default:
         break;
     }
+
+    game_step(blocked, now);
 }

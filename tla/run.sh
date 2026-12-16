@@ -45,12 +45,12 @@ PROPERTY DesignProgress"; }
 for cap in 9 2; do
 level ledger-cap$cap pass Ledger $cap "INVARIANTS TypeOK Conserved"
 level design-cap$cap pass Design $cap "INVARIANTS TypeOK NeverDispenseEmptySlot MoneyConserved
-PROPERTIES FollowsDiagram StockGrowsOnlyInAdmin ImplementsLedger"
+PROPERTIES FollowsDiagram StockGrowsOnlyInAdmin PrizeNeedsGame GameNeedsPurchase ImplementsLedger"
 done
 # Level 3 => level 2
 for cap in 9 2; do
 firmware firmware-cap$cap pass $cap "INVARIANTS DesignTypeOK DesignNeverEmpty MotorOnlyRunsInSend SessionMatchesState
-PROPERTIES DesignDiagram DesignStock ImplementsDesign"
+PROPERTIES DesignDiagram DesignStock DesignPrize DesignGame ImplementsDesign"
 done
 progress firmware-progress pass
 exit $bad

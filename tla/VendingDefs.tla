@@ -6,6 +6,7 @@ CONSTANTS Accounts, None, BalMax, InitStock
 
 Items    == 1..2
 Price    == <<1, 2>>
+Prize    == 2               \* the item given away for a record
 Symmetry == Permutations(Accounts)
 
 RECURSIVE SumOver(_, _)

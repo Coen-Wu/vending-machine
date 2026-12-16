@@ -1,5 +1,6 @@
 ------------------------------- MODULE Servo -------------------------------
-(* servo.c: start-up and dispensing, each taking an arbitrary finite time. *)
+(* servo.c: start-up and dispensing, each taking an arbitrary finite time.  *)
+(* For a prize that time includes the blinking text before the gates move.  *)
 EXTENDS FirmwareVars
 
 ServoReady    == started /\ ~servoBusy
