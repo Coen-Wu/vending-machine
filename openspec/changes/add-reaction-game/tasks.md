@@ -4,8 +4,8 @@
 
 One commit. From here until group 3 the model describes the firmware this change is heading for.
 
-- [ ] 1.1 Add the game and the prize to `Design.tla`, `Firmware.tla`, `FirmwareVars.tla` and `MainLoop.tla` as listed in `design.md`, with the new properties in the `.cfg` files and `run.sh`, and update `tla/README.md`. Verify that `tla/run.sh` passes with unchanged bounds, and update the run time in `AGENTS.md` if it changed.
-- [ ] 1.2 Check in a scratch copy that the model can still fail: give a prize without a game, give one from an empty slot, and charge for one. Verify that a property is violated each time.
+- [x] 1.1 Add the game and the prize to `Design.tla`, `Firmware.tla`, `FirmwareVars.tla` and `MainLoop.tla` as listed in `design.md`, with the new properties in the `.cfg` files and `run.sh`, and update `tla/README.md`. Verify that `tla/run.sh` passes with unchanged bounds, and update the run time in `AGENTS.md` if it changed.
+- [x] 1.2 Check in a scratch copy that the model can still fail: give a prize without a game, give one from an empty slot, and charge for one. Verify that a property is violated each time.
 
 ## 2. Game without a prize
 

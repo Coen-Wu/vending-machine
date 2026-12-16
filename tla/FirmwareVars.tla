@@ -7,6 +7,7 @@ CONSTANTS MaxCoins, MaxCmds, MaxQueue
 VARIABLES
     pc,                                 \* position in the main loop
     state, sendFrom, credit, sel, slot, stock,          \* machine.c
+    game, free,                                         \* machine.c, reaction game
     coins, gotCoin, btn,                                \* machine.c, per iteration
     bal, cur,                                           \* account.c
     rx, loginEv, buyEv,                                 \* bt.c
@@ -15,7 +16,7 @@ VARIABLES
     coinsIn, cmdsIn,                                    \* bounds on the environment
     moneyIn, sold, buyer                                \* history, for properties
 
-mainVars    == <<state, sendFrom, credit, sel, slot, stock, sold>>
+mainVars    == <<state, sendFrom, credit, sel, slot, stock, sold, game, free>>
 iterVars    == <<coins, gotCoin, btn>>
 accountVars == <<bal, cur>>
 eventVars   == <<loginEv, buyEv, buyer>>

@@ -79,7 +79,7 @@ Not covered: `main.c` (hardware setup only) and `isr.c`. `test_machine.c` uses i
 `tla/` models the design and TLC checks it against every interleaving of coins, phone commands, dispensing and the main loop, which the unit tests cannot cover. Each level must implement the one above: `Ledger` (money is conserved), `Design` (the state diagram), `Firmware` (main loop, interrupts and event flags, with one module per C file). `tla/README.md` describes the files, cases and limits.
 
 ```bash
-tla/run.sh                  # all cases, about 2 minutes
+tla/run.sh                  # all cases, about 4 minutes
 tla/run.sh firmware-cap9    # one case
 ```
 
