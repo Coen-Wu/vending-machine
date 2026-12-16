@@ -131,7 +131,7 @@ make -C test                # 全部測試
 make -C test test_machine   # 只跑一支
 ```
 
-每個 PR 和推到 `main`、`develop` 的 commit 都會由 GitHub Actions 自動跑測試。CI 沒有用 XC8 編譯，合併韌體修改前請先自己編譯一次。
+每個 PR 和推到 `main`、`develop` 的 commit 都會由 GitHub Actions 自動跑測試，並用 XC8 編譯韌體。自己電腦上有 XC8 v4.00 時，可以用 `make -C test xc8` 先編譯看看。
 
 實際時序、中斷和接線仍然要在板子上確認。
 

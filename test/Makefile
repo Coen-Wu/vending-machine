@@ -1,8 +1,9 @@
-# 在電腦上執行的單元測試（不需要 XC8 或板子）
+# 在電腦上執行的單元測試和檢查（只有 xc8 需要安裝 XC8，都不需要板子）
 #   make -C test                 全部測試
 #   make -C test test_button     只跑一支
 #   make -C test sanitize        全部測試，並檢查陣列越界和未定義行為
 #   make -C test check-project   檢查 MPLAB X 專案有沒有漏掉檔案
+#   make -C test xc8             用 XC8 編譯韌體
 # EXTRA_CFLAGS 可以加編譯選項，例如 CI 用 -Werror 把警告當成錯誤。
 # 只改選項不會重新編譯，所以在自己電腦上要加 -B：
 #   make -B -C test EXTRA_CFLAGS=-Werror
@@ -26,7 +27,7 @@ EXTRA_CFLAGS :=
 CFLAGS := -std=c99 -Wall -Wextra -g -Ifake -Iunity -I. -I$(FW) $(EXTRA_CFLAGS)
 SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=all
 
-.PHONY: all sanitize check-project $(TESTS)
+.PHONY: all sanitize check-project xc8 $(TESTS)
 
 # 某支測試失敗時仍跑完其他的，最後才回報失敗
 all:
@@ -39,6 +40,9 @@ sanitize:
 
 check-project:
 	@sh check_project.sh
+
+xc8:
+	@sh check_xc8.sh
 
 $(TESTS): %: $(OUT)/%
 	@echo "== $@"

@@ -32,15 +32,23 @@ Each step has a skill in `.agents/skills/`; they need the `openspec` CLI. Start 
 
 The projects are normally built and flashed from MPLAB X (XC8 v4.00, PICkit 4). There is no linter.
 
-The committed `nbproject/Makefile-*.mk` files are generated on Windows (`SHELL=cmd.exe`, `C:\` paths), so plain `make` does not work on macOS/Linux. To check that the code compiles from the command line on macOS, run from the repo root:
+The committed `nbproject/Makefile-*.mk` files are generated on Windows (`SHELL=cmd.exe`, `C:\` paths), so plain `make` does not work on macOS/Linux. To check that `vending_machine.X` compiles with XC8, run:
 
 ```bash
-mkdir -p build/cli && (cd build/cli && /Applications/microchip/xc8/v4.00/bin/xc8-cc -mcpu=18F4520 -mdfp=/Applications/microchip/mplabx/v6.20/packs/Microchip/PIC18Fxxxx_DFP/1.6.159/xc8 -std=c99 -O0 -mwarn=-3 -o vending_machine.elf ../../vending_machine.X/*.c)
+make -C test xc8
 ```
 
-Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Expected messages for `vending_machine`: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. The MPLAB project also reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash; keep those two settings together.
+It compiles in `build/xc8/` and fails on a compile error, on firmware that does not fit, and on any message except the three expected ones: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. If a change makes another message unavoidable, add it to `test/check_xc8.sh` and to this list. The default paths are those of XC8 v4.00 and device pack 1.6.159 on macOS; set `XC8_CC` and `XC8_DFP` for other locations.
 
-A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry. `make -C test check-project` does: it compares the `.c` and `.h` files with that list.
+The MPLAB project reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash. Keep those two settings and `-mreserve` in `test/check_xc8.sh` together.
+
+`servo_test.X` is not covered by that command. Compile it by hand, inside `build/` because XC8 drops intermediates in the current directory:
+
+```bash
+mkdir -p build/servo_test && (cd build/servo_test && /Applications/microchip/xc8/v4.00/bin/xc8-cc -mcpu=18F4520 -mdfp=/Applications/microchip/mplabx/v6.20/packs/Microchip/PIC18Fxxxx_DFP/1.6.159/xc8 -std=c99 -O0 -mwarn=-3 -o servo_test.elf ../../servo_test.X/*.c)
+```
+
+A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the XC8 check globs, so it won't reveal a missing entry. `make -C test check-project` does: it compares the `.c` and `.h` files with that list.
 
 ## Tests
 
@@ -67,15 +75,16 @@ Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main` or `develop`:
 
-| Step | Command |
-|---|---|
-| Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
-| Sanitizers | `make -C test sanitize` |
-| MPLAB X file list | `make -C test check-project` |
+| Job | Step | Command |
+|---|---|---|
+| Host tests | Unit tests | `make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"` |
+| Host tests | Sanitizers | `make -C test sanitize` |
+| Host tests | MPLAB X file list | `make -C test check-project` |
+| XC8 compile | Compile firmware | `make -C test xc8` |
 
 `format-overflow` stays a warning because gcc cannot tell that `sel` is only 1-4 and expects `Item %u sold out` to overflow its LCD buffer. Read that warning when you change LCD text; the sanitizers catch an overflow only if a test reaches it.
 
-CI does not run XC8, so it stays green when `main.c`, `isr.c` or `bt.c` does not compile. Run the compile check above before merging firmware changes.
+The XC8 job downloads the compiler and device pack from Microchip, or takes them from the cache. If its download or unpack step fails, the problem is not in the code. Their versions and checksums are in the workflow; keep the versions the same as in the Build section.
 
 ### Test first
 
@@ -83,7 +92,7 @@ For any new behaviour or bug fix in firmware logic:
 
 1. Write a test in `test/` for the wanted behaviour, run it, and check that it fails for the expected reason. For a bug, the test must reproduce the bug.
 2. Write the smallest change that makes it pass.
-3. Clean up with `make -C test` passing, then run the XC8 compile check above.
+3. Clean up with `make -C test` passing, then run the XC8 compile check, `make -C test xc8`.
 
 If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. Logic that a test cannot call, such as code in `main.c` or `isr.c`, must first be moved somewhere it can, without changing what it does.
 
