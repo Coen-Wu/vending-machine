@@ -254,6 +254,30 @@ static void last_selection_before_ok_is_bought(void)
     TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
 }
 
+static void holding_ok_while_tapping_an_item_does_not_buy(void)
+{
+    insert_coin();
+    set_button(OK_BUTTON, 1);
+    run_ms(DEBOUNCE_MS + 1);
+    press(1);
+    run_ms(DEBOUNCE_MS + 1);                        /* 商品鍵放開了，確認鍵還按著 */
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+
+    set_button(OK_BUTTON, 0);
+    press(OK_BUTTON);                               /* 重新按確認才出貨，錢也還在 */
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+}
+
+static void ok_works_while_an_item_button_is_held(void)
+{
+    insert_coin();
+    set_button(1, 1);
+    run_ms(DEBOUNCE_MS + 1);
+    press(OK_BUTTON);
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+}
+
 static void each_item_takes_its_price_and_runs_only_its_slot(void)
 {
     static const char *const left[4] = {"Cash $20", "Cash $20", "Cash $10", "Cash $10"};
@@ -791,6 +815,8 @@ int main(void)
     RUN_TEST(each_coin_adds_10);
     RUN_TEST(selecting_shows_item_and_price);
     RUN_TEST(last_selection_before_ok_is_bought);
+    RUN_TEST(holding_ok_while_tapping_an_item_does_not_buy);
+    RUN_TEST(ok_works_while_an_item_button_is_held);
     RUN_TEST(each_item_takes_its_price_and_runs_only_its_slot);
     RUN_TEST(remaining_credit_can_buy_again);
     RUN_TEST(spending_all_credit_returns_to_idle);
