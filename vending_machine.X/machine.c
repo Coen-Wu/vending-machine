@@ -127,6 +127,21 @@ static void try_buy(void)
     enter(ST_SEND);
 }
 
+/*
+ * 把剛偵測到的硬幣記下來。要在處理登入、登出、購買之前做，那些分支才不會把硬幣漏掉。
+ * 帳戶模式存進帳戶，其他時候（和帳戶收不下時）留在機器上；
+ * 待機時就算已經有登入在等，也先放機器上，登入時再整筆存進去。
+ */
+static void credit_coins(unsigned char coins, unsigned long now)
+{
+    unsigned int value = (unsigned int)coins * 10u;
+
+    if (state != ST_ACCOUNT || !account_add(value)) credit += value;
+    if (state == ST_IDLE) return;               /* 待機由 enter() 重畫 */
+    last_action = now;
+    if (!msg_active) draw_screen();
+}
+
 /* 商品鍵 / 確認鍵處理（CASH、ACCOUNT 共用） */
 static void handle_button(unsigned char b)
 {
@@ -205,6 +220,7 @@ void machine_step(void)
     }
 
     coins = sensor_coin_take();
+    if (coins) credit_coins(coins, now);
     btn = read_button();
     if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
     if (state != ST_ACCOUNT) (void)bt_logout_event();   /* 丟掉未登入時的舊登出事件 */
@@ -217,7 +233,6 @@ void machine_step(void)
             credit = 0;
             show_temp("Login OK", "", NOTICE_SHOW_MS);
         } else if (coins) {
-            credit += (unsigned int)coins * 10u;
             enter(ST_CASH);
         } else if (btn != 0 && credit > 0) {
             enter(ST_CASH);             /* 用留下的額度繼續買；這次按鍵不算選擇 */
@@ -233,11 +248,6 @@ void machine_step(void)
             enter(ST_ACCOUNT);
             show_temp("Login OK", l2, NOTICE_SHOW_MS);
             break;
-        }
-        if (coins) {
-            credit += (unsigned int)coins * 10u;
-            last_action = now;
-            if (!msg_active) draw_screen();
         }
         if (btn != 0) {
             last_action = now;
@@ -265,11 +275,6 @@ void machine_step(void)
             enter(ST_IDLE);
             show_temp("Logged out", "", NOTICE_SHOW_MS);
             break;
-        }
-        if (coins) {
-            account_add((unsigned int)coins * 10u);
-            last_action = now;
-            if (!msg_active) draw_screen();
         }
         if (btn != 0) {
             last_action = now;

@@ -73,21 +73,28 @@ unsigned char bt_balance_event(void)
     return e;
 }
 
-/* ---- 假的帳戶：餘額放 RAM，並記錄登出幾次 ---- */
+/* ---- 假的帳戶：餘額放 RAM，沒登入時不能動用，並記錄登出幾次 ---- */
+static unsigned char logged_in;
 static unsigned int balance, logout_count;
 
-unsigned int account_balance(void) { return balance; }
-void account_logout(void) { logout_count++; }
+unsigned int account_balance(void) { return logged_in ? balance : 0; }
+
+void account_logout(void)
+{
+    logged_in = 0;
+    logout_count++;
+}
 
 unsigned char account_add(unsigned int amount)
 {
+    if (!logged_in || amount == 0) return 0;
     balance += amount;
     return 1;
 }
 
 unsigned char account_deduct(unsigned int amount)
 {
-    if (balance < amount) return 0;
+    if (!logged_in || balance < amount) return 0;
     balance -= amount;
     return 1;
 }
@@ -180,17 +187,31 @@ static void wait_error(void)
     run_ms(ERROR_SHOW_MS);
 }
 
+/* bt.c 收到並處理完登入指令，狀態機還沒看到 */
+static void phone_logs_in(void)
+{
+    logged_in = 1;
+    login_pending = 1;
+}
+
+/* bt.c 收到並處理完登出指令或斷線，狀態機還沒看到。沒登入時不會有事件 */
+static void phone_logs_out(void)
+{
+    if (logged_in) logout_pending = 1;
+    logged_in = 0;
+}
+
 /* 藍牙登入成功；返回時顯示 Login OK */
 static void login(void)
 {
-    login_pending = 1;
+    phone_logs_in();
     run_ms(1);
 }
 
 /* 手機登出或斷線；返回時顯示 Logged out */
 static void logout(void)
 {
-    logout_pending = 1;
+    phone_logs_out();
     run_ms(1);
 }
 
@@ -205,7 +226,7 @@ void setUp(void)
     run_ms(8 * SERVO_START_MS);         /* 等馬達都啟動，按鈕和投幣模組也回到穩定狀態 */
     sensor_init();
 
-    login_pending = logout_pending = tick_mid_pass = 0;
+    logged_in = login_pending = logout_pending = tick_mid_pass = 0;
     buy_pending = balance_pending = 0;
     balance = logout_count = 0;
     sent[0] = '\0';
@@ -784,7 +805,7 @@ static void login_waits_until_dispensing_ends(void)
     insert_coin();
     insert_coin();
     buy(1);
-    login_pending = 1;
+    phone_logs_in();
     run_ms(DISPENSE_MS - 1);
     ASSERT_SCREEN("Dispensing...", "Please wait");
     TEST_ASSERT_EQUAL(0, balance);
@@ -799,13 +820,50 @@ static void logout_waits_until_dispensing_ends(void)
     login();
     wait_notice();
     buy(1);
-    logout_pending = 1;
+    phone_logs_out();
     run_ms(DISPENSE_MS - 1);
     ASSERT_SCREEN("Dispensing...", "Please wait");
     TEST_ASSERT_EQUAL(0, logout_count);
     run_ms(2);
     ASSERT_SCREEN("Logged out", "");
     TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+/* ---- 同時發生時錢不能不見 ---- */
+
+static void coin_and_login_during_a_cash_purchase(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    coin_edge();
+    phone_logs_in();
+    finish_dispensing();
+    run_ms(1);
+    TEST_ASSERT_EQUAL(20, balance);
+    ASSERT_SCREEN("Login OK", "Saved $20");
+}
+
+static void coin_and_logout_together(void)
+{
+    login();
+    wait_notice();
+    coin_edge();
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void coin_and_phone_purchase_together(void)
+{
+    balance = 10;
+    login();
+    wait_notice();
+    coin_edge();
+    phone_buy(1, 10);
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+    finish_dispensing();
+    TEST_ASSERT_EQUAL(10, balance);
 }
 
 int main(void)
@@ -859,5 +917,8 @@ int main(void)
     RUN_TEST(only_first_coin_counts_while_dispensing);
     RUN_TEST(login_waits_until_dispensing_ends);
     RUN_TEST(logout_waits_until_dispensing_ends);
+    RUN_TEST(coin_and_login_during_a_cash_purchase);
+    RUN_TEST(coin_and_logout_together);
+    RUN_TEST(coin_and_phone_purchase_together);
     return UNITY_END();
 }

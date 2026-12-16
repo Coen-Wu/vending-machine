@@ -19,8 +19,8 @@ Agree on the `bt.c` part of `design.md` with 林勁博 before starting. Two comm
 
 Two commits: one for 3.1 and 3.2, one for 3.3 and 3.4.
 
-- [ ] 3.1 Give the fake account in `test/test_machine.c` a login state that the `login()` and `logout()` helpers change, so that its `account_add()` refuses money while logged out like the real one. Verify that the existing tests still pass, then add tests for the three coin scenarios in `specs/payment/spec.md`: a coin together with a login, a logout and a phone purchase. Verify that each fails because $10 is missing.
-- [ ] 3.2 Credit coins in one place in `machine_step()`. Verify that `make -C test` passes without changing existing tests.
+- [x] 3.1 Give the fake account in `test/test_machine.c` a login state that the `login()` and `logout()` helpers change, so that its `account_add()` refuses money while logged out like the real one. Verify that the existing tests still pass, then add tests for the three coin scenarios in `specs/payment/spec.md`: a coin together with a login, a logout and a phone purchase. Verify that each fails because $10 is missing.
+- [x] 3.2 Credit coins in one place in `machine_step()`. Verify that `make -C test` passes without changing existing tests.
 - [ ] 3.3 Give the fake `account_add()` the $9999 limit and add tests for credit, a coin and a refund that do not fit, each still shown as credit after logout, with the `Account full` texts from the spec. Change `login_from_idle_moves_kept_credit_into_account` to expect `Saved $10`. Verify that they fail because the money is gone or the text differs.
 - [ ] 3.4 Act on the result of `account_add()` for logins, coins and refunds, with one helper for both login branches. Verify that `make -C test` passes.
 
