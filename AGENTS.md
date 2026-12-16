@@ -71,6 +71,23 @@ make -C test sanitize       # all tests, with address and undefined-behaviour ch
 
 Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
+### Formal model (TLA+)
+
+`tla/` models the design and TLC checks it against every interleaving of coins, phone commands, dispensing and the main loop, which the unit tests cannot cover. Each level must implement the one above: `Ledger` (money is conserved), `Design` (the state diagram), `Firmware` (main loop, interrupts and event flags, with one module per C file). `tla/README.md` describes the files, cases and limits.
+
+```bash
+tla/run.sh                  # all cases, about 2 minutes
+tla/run.sh asis-refine      # one case
+```
+
+It needs Java and `tla2tools.jar`, taken from the VS Code TLA+ extension unless `TLA2TOOLS` gives its path. It exits non-zero if a case does not give its expected result. CI does not run it.
+
+- The firmware as written does **not** implement `Design`: the `asis-refine`, `asis-login` and `asis-session` cases are expected to fail. Money can be lost, or a new login cancelled, when coins, logins and purchases overlap. `Firmware.tla` lists four corrections under `Fixes`; they pass in the model but are not in the C code yet.
+- The model is written by hand, so nothing detects that it no longer matches the C code. When a change affects states, money, logins, Bluetooth events, coin counting or when dispensing starts and ends, update the matching module in the same change and run `tla/run.sh`. Change `Design.tla` only when the intended behaviour changes.
+- When one of the four corrections goes into the C code, make it unconditional in the model and update the cases in `run.sh`.
+- If TLC finds a counterexample, reproduce it as a failing test in `test/` before fixing the code.
+- A pass covers only the small bounds in `run.sh`, and not power loss or real timing. Do not weaken a property or a bound just to make a case pass.
+
 ### CI
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these on Linux for every pull request, whatever its base branch, and for every push to `main` or `develop`:
@@ -92,7 +109,7 @@ For any new behaviour or bug fix in firmware logic:
 
 1. Write a test in `test/` for the wanted behaviour, run it, and check that it fails for the expected reason. For a bug, the test must reproduce the bug.
 2. Write the smallest change that makes it pass.
-3. Clean up with `make -C test` passing, then run the XC8 compile check, `make -C test xc8`.
+3. Clean up with `make -C test` passing, then run the XC8 compile check, `make -C test xc8`, and `tla/run.sh` if the change affects what the model covers.
 
 If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. Logic that a test cannot call, such as code in `main.c` or `isr.c`, must first be moved somewhere it can, without changing what it does.
 

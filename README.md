@@ -135,6 +135,27 @@ make -C test test_machine   # 只跑一支
 
 實際時序、中斷和接線仍然要在板子上確認。
 
+### 形式化驗證
+
+`tla/` 用 TLA+ 描述販賣機的設計，再由 TLC 檢查投幣、藍牙指令和出貨以各種順序交錯時，會不會出錯，例如錢不見。模型分三層，下層要符合上層的規定：
+
+| 層 | 內容 |
+|---|---|
+| `Ledger` | 錢只會移動，不會消失或憑空出現 |
+| `Design` | 上面的狀態圖，加上登入、投幣、付款和退款 |
+| `Firmware` | 韌體的主迴圈、中斷和事件旗標 |
+
+需要 Java 和 VS Code 的 TLA+ 擴充套件，或用 `TLA2TOOLS` 指定 `tla2tools.jar` 的位置：
+
+```bash
+tla/run.sh                  # 全部檢查，約 2 分鐘
+tla/run.sh asis-refine      # 只跑一項，會找到錯誤
+```
+
+**已知問題**：目前的韌體不符合 `Design`。投幣、登入登出或藍牙購買剛好同時發生時，硬幣、額度或退款可能不見，剛登入的人也可能被登出。`Firmware.tla` 列出四個修正，模型加上後全部通過，但韌體還沒有修改。
+
+模型只檢查小規模的情況（2 個帳戶、2 種商品、最多 2 枚硬幣和 4 個指令），也不包含斷電和實際時間。詳細說明在 [tla/README.md](tla/README.md)。
+
 ## 專案結構
 
 | 路徑 | 內容 |
@@ -142,6 +163,7 @@ make -C test test_machine   # 只跑一支
 | `vending_machine.X/` | 販賣機韌體。`main.c` 初始化硬體，`machine.c` 是狀態機，其他檔案各負責一個周邊 |
 | `servo_test.X/` | 調整擋門用的測試程式 |
 | `test/` | 單元測試，使用 [Unity](https://github.com/ThrowTheSwitch/Unity) |
+| `tla/` | TLA+ 模型，用來驗證設計 |
 | `openspec/` | 變更的提案、設計和工作清單 |
 | `AGENTS.md` | 架構說明和開發規範 |
 
@@ -152,3 +174,5 @@ make -C test test_machine   # 只跑一支
 - [x] 投幣、選購、出貨、LCD、按鈕
 - [x] 帳戶存入 EEPROM，斷電後保留餘額
 - [x] 藍牙註冊、登入和購買
+- [x] 用 TLA+ 驗證設計
+- [ ] 修正 TLA+ 找到的掉錢和登出問題
