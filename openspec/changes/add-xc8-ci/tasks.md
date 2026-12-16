@@ -6,7 +6,7 @@ No firmware logic changes, so no unit test comes first. The check is instead sho
 
 One commit.
 
-- [ ] 1.1 Add `test/check_xc8.sh` and the `xc8` target, and use it in the Build and Test first sections of `AGENTS.md` in place of the long command, keeping the variables and expected messages documented. Verify that it passes on the current code with the three expected messages, and that it fails for each of these: an undeclared name in `bt.c`, a constant too big for an `unsigned char`, firmware that reaches into the reserved area, and a wrong `XC8_CC` path.
+- [x] 1.1 Add `test/check_xc8.sh` and the `xc8` target, and use it in the Build and Test first sections of `AGENTS.md` in place of the long command, keeping the variables and expected messages documented. Verify that it passes on the current code with the three expected messages, and that it fails for each of these: an undeclared name in `bt.c`, a constant too big for an `unsigned char`, firmware that reaches into the reserved area, and a wrong `XC8_CC` path.
 
 ## 2. Run it in CI
 
