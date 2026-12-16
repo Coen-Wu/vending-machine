@@ -28,7 +28,7 @@
 #define NOTICE_SHOW_MS      1500u   /* 一般提示（例如已存入帳戶）顯示時間 */
 
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
-static unsigned char stock[4] = {5, 5, 5, 5};
+static unsigned char stock[4] = {3, 3, 5, 5};
 
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND } state_t;
 
