@@ -1,0 +1,863 @@
+/*
+ * test_machine.c - 販賣機狀態機：付款、逾時、登入、出貨
+ *
+ * 計時、按鈕、投幣、伺服馬達用真正的模組，LCD、藍牙、帳戶用這個檔案裡的假版本，
+ * 所以帳戶改成 EEPROM、藍牙寫好之後，這裡的測試不用改。
+ * 只檢查客人看得到的結果（畫面、金額、哪個貨道在出貨），不看 machine.c 的內部變數。
+ *
+ * 時間只在兩次 machine_step() 之間前進，除非測試設定 tick_mid_pass。
+ */
+#include <stdio.h>
+#include <xc.h>
+#include "unity.h"
+#include "clock.h"
+#include "account.h"
+#include "bt.h"
+#include "button.h"
+#include "lcd.h"
+#include "machine.h"
+#include "sensor.h"
+#include "servo.h"
+
+#define OK_BUTTON    5
+#define DEBOUNCE_MS  30
+#define LOCKOUT_MS   100
+#define DISPENSE_MS  (SERVO_REAR_MS + SERVO_OPEN_MS + SERVO_CLOSE_MS + SERVO_RELEASE_MS)
+
+/* ---- 假的 LCD：記下目前畫面，跟真的一樣每行最多 16 字 ---- */
+static char line1[17], line2[17];
+
+void lcd_show(const char *l1, const char *l2)
+{
+    snprintf(line1, sizeof line1, "%s", l1);
+    snprintf(line2, sizeof line2, "%s", l2);
+}
+
+/* ---- 假的藍牙：測試設成 1 代表有一個事件，讀走就清掉 ---- */
+static unsigned char login_pending, logout_pending;
+static unsigned char tick_mid_pass;     /* 1 = 這一圈讀完時間之後，再多過 1 ms */
+
+unsigned char bt_login_event(void)
+{
+    unsigned char e = login_pending;
+    login_pending = 0;
+    return e;
+}
+
+unsigned char bt_logout_event(void)
+{
+    unsigned char e = logout_pending;
+    if (tick_mid_pass) advance_ms(1);   /* machine_step() 在處理按鈕前會呼叫這裡 */
+    logout_pending = 0;
+    return e;
+}
+
+static unsigned char buy_pending, balance_pending;
+static unsigned int bt_task_runs;
+static char sent[32];                   /* 最後一次傳給手機的文字 */
+
+void bt_task(void) { bt_task_runs++; }
+void bt_send(const char *s) { snprintf(sent, sizeof sent, "%s", s); }
+
+unsigned char bt_buy_event(void)
+{
+    unsigned char e = buy_pending;
+    buy_pending = 0;
+    return e;
+}
+
+unsigned char bt_balance_event(void)
+{
+    unsigned char e = balance_pending;
+    balance_pending = 0;
+    return e;
+}
+
+/* ---- 假的帳戶：餘額放 RAM，並記錄登出幾次 ---- */
+static unsigned int balance, logout_count;
+
+unsigned int account_balance(void) { return balance; }
+void account_logout(void) { logout_count++; }
+
+unsigned char account_add(unsigned int amount)
+{
+    balance += amount;
+    return 1;
+}
+
+unsigned char account_deduct(unsigned int amount)
+{
+    if (balance < amount) return 0;
+    balance -= amount;
+    return 1;
+}
+
+/* ---- 操作 ---- */
+
+/* 每 1 ms 跑一圈主迴圈，共 ms 圈 */
+static void run_ms(unsigned long ms)
+{
+    while (ms--) {
+        advance_ms(1);
+        machine_step();
+    }
+}
+
+/* 設定第 b 顆按鈕的腳位：按下是 1，放開是 0 */
+static void set_button(unsigned char b, unsigned char pressed)
+{
+    unsigned char level = pressed;
+    if (b == 1) PORTBbits.RB2 = level;
+    if (b == 2) PORTBbits.RB3 = level;
+    if (b == 3) PORTBbits.RB4 = level;
+    if (b == 4) PORTBbits.RB5 = level;
+    if (b == OK_BUTTON) PORTAbits.RA4 = level;
+}
+
+/* 按一下按鈕；返回時狀態機剛好在這 1 ms 處理完這次按鍵 */
+static void press(unsigned char b)
+{
+    run_ms(DEBOUNCE_MS + 1);            /* 確定上一次已經放開 */
+    set_button(b, 1);
+    run_ms(DEBOUNCE_MS + 1);
+    set_button(b, 0);
+}
+
+/* RB0 出現一次下降緣：INT0 有開才會進中斷 */
+static void coin_edge(void)
+{
+    INTCONbits.INT0IF = 1;
+    if (INTCONbits.INT0IE) sensor_int0_isr();
+}
+
+/* 投一枚硬幣；返回時狀態機剛好在這 1 ms 處理完 */
+static void insert_coin(void)
+{
+    run_ms(LOCKOUT_MS + 1);             /* 確定上一枚的鎖定已經結束 */
+    coin_edge();
+    run_ms(1);
+}
+
+/* ---- 檢查 ---- */
+
+#define ASSERT_SCREEN(l1, l2) do {          \
+    TEST_ASSERT_EQUAL_STRING(l1, line1);    \
+    TEST_ASSERT_EQUAL_STRING(l2, line2);    \
+} while (0)
+
+/* 正在出貨的貨道，bit 0~3 = 貨道 1~4 */
+static unsigned char busy_slots(void)
+{
+    unsigned char i, mask = 0;
+    for (i = 0; i < 4; i++) {
+        if (servo_busy(i)) mask |= 1u << i;
+    }
+    return mask;
+}
+
+/* 選商品並按確認 */
+static void buy(unsigned char item)
+{
+    press(item);
+    press(OK_BUTTON);
+}
+
+/* 出貨跑完，返回時剛好顯示 Thank you! */
+static void finish_dispensing(void)
+{
+    run_ms(DISPENSE_MS);
+}
+
+/* 等暫時訊息消失，回到主畫面 */
+static void wait_notice(void)
+{
+    run_ms(NOTICE_SHOW_MS);
+}
+
+/* 等錯誤訊息消失，回到主畫面 */
+static void wait_error(void)
+{
+    run_ms(ERROR_SHOW_MS);
+}
+
+/* 藍牙登入成功；返回時顯示 Login OK */
+static void login(void)
+{
+    login_pending = 1;
+    run_ms(1);
+}
+
+/* 手機登出或斷線；返回時顯示 Logged out */
+static void logout(void)
+{
+    logout_pending = 1;
+    run_ms(1);
+}
+
+/* 剛開機的狀態，沒有按鈕按著、沒有剩下的硬幣或事件 */
+void setUp(void)
+{
+    unsigned char b;
+    for (b = 1; b <= OK_BUTTON; b++) set_button(b, 0);
+    buttons_init();
+    servo_init();
+    machine_init();
+    run_ms(8 * SERVO_START_MS);         /* 等馬達都啟動，按鈕和投幣模組也回到穩定狀態 */
+    sensor_init();
+
+    login_pending = logout_pending = tick_mid_pass = 0;
+    buy_pending = balance_pending = 0;
+    balance = logout_count = 0;
+    sent[0] = '\0';
+    machine_init();
+}
+
+void tearDown(void) {}
+
+/* ---- 開機 ---- */
+
+static void power_on_asks_for_coin_or_login(void)
+{
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+/* ---- 現金購買 ---- */
+
+static void each_coin_adds_10(void)
+{
+    insert_coin();
+    ASSERT_SCREEN("Cash $10", "Select item");
+    insert_coin();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
+static void selecting_shows_item_and_price(void)
+{
+    insert_coin();
+    press(1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    press(2);
+    ASSERT_SCREEN("Item 2  $10", "Press OK");
+    press(3);
+    ASSERT_SCREEN("Item 3  $20", "Press OK");
+    press(4);
+    ASSERT_SCREEN("Item 4  $20", "Press OK");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());        /* 還沒按確認，不能出貨 */
+}
+
+static void last_selection_before_ok_is_bought(void)
+{
+    insert_coin();
+    insert_coin();
+    press(1);
+    buy(3);
+    TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
+}
+
+static void holding_ok_while_tapping_an_item_does_not_buy(void)
+{
+    insert_coin();
+    set_button(OK_BUTTON, 1);
+    run_ms(DEBOUNCE_MS + 1);
+    press(1);
+    run_ms(DEBOUNCE_MS + 1);                        /* 商品鍵放開了，確認鍵還按著 */
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+
+    set_button(OK_BUTTON, 0);
+    press(OK_BUTTON);                               /* 重新按確認才出貨，錢也還在 */
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+}
+
+static void ok_works_while_an_item_button_is_held(void)
+{
+    insert_coin();
+    set_button(1, 1);
+    run_ms(DEBOUNCE_MS + 1);
+    press(OK_BUTTON);
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+}
+
+static void each_item_takes_its_price_and_runs_only_its_slot(void)
+{
+    static const char *const left[4] = {"Cash $20", "Cash $20", "Cash $10", "Cash $10"};
+    unsigned char item;
+    for (item = 1; item <= 4; item++) {
+        setUp();
+        insert_coin();
+        insert_coin();
+        insert_coin();
+        buy(item);
+        ASSERT_SCREEN("Dispensing...", "Please wait");
+        TEST_ASSERT_EQUAL_HEX8(1u << (item - 1), busy_slots());
+        finish_dispensing();
+        ASSERT_SCREEN("Thank you!", "Take your item");
+        TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+        wait_notice();
+        ASSERT_SCREEN(left[item - 1], "Select item");
+    }
+}
+
+static void remaining_credit_can_buy_again(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    finish_dispensing();
+    wait_notice();
+    buy(2);
+    TEST_ASSERT_EQUAL_HEX8(1u << 1, busy_slots());
+}
+
+static void spending_all_credit_returns_to_idle(void)
+{
+    insert_coin();
+    buy(1);
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+/* ---- 不能買的情況 ---- */
+
+static void not_enough_money_is_refused(void)
+{
+    insert_coin();
+    buy(3);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");       /* 沒扣錢，選擇已清除 */
+}
+
+static void sold_out_item_is_refused(void)
+{
+    int i;
+    for (i = 0; i < 5; i++) {
+        insert_coin();
+        buy(1);
+        TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+        finish_dispensing();
+        wait_notice();
+    }
+    insert_coin();
+    buy(1);
+    ASSERT_SCREEN("Item 1 sold out", "Choose another");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");
+
+    buy(2);                                         /* 其他貨道不受影響 */
+    TEST_ASSERT_EQUAL_HEX8(1u << 1, busy_slots());
+}
+
+static void ok_without_selection_does_nothing(void)
+{
+    insert_coin();
+    press(OK_BUTTON);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+}
+
+static void buttons_are_ignored_while_a_message_shows(void)
+{
+    insert_coin();
+    buy(3);
+    press(1);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");       /* 剛剛按的不會事後才算 */
+}
+
+/* ---- 逾時 ---- */
+
+/* 以前選擇時間可能比這一圈的 now 晚 1 ms，相減變成很大的數，選擇馬上被清掉 */
+static void tick_during_the_pass_keeps_the_selection(void)
+{
+    insert_coin();
+    tick_mid_pass = 1;
+    press(1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+}
+
+static void selection_clears_after_timeout(void)
+{
+    insert_coin();
+    press(1);
+    run_ms(SELECT_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void selecting_again_restarts_the_selection_time(void)
+{
+    insert_coin();
+    press(1);
+    run_ms(SELECT_TIMEOUT_MS - 1000);
+    press(2);
+    run_ms(SELECT_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Item 2  $10", "Press OK");
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void idle_cash_returns_to_idle_and_keeps_credit(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void coin_restarts_the_idle_time(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Cash $20", "Select item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $20");
+}
+
+static void button_restarts_the_idle_time(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    press(1);
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void button_resumes_with_kept_credit_without_selecting(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    press(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void coin_adds_to_kept_credit(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    insert_coin();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
+static void button_without_credit_stays_idle(void)
+{
+    press(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void messages_disappear_after_their_time(void)
+{
+    insert_coin();
+    buy(3);
+    run_ms(ERROR_SHOW_MS - 1);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    run_ms(1);
+    ASSERT_SCREEN("Cash $10", "Select item");
+
+    buy(1);
+    finish_dispensing();
+    run_ms(NOTICE_SHOW_MS - 1);
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void coin_during_a_message_counts_without_hiding_it(void)
+{
+    insert_coin();
+    buy(3);
+    insert_coin();
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    wait_error();
+    ASSERT_SCREEN("Cash $20", "Select item");
+}
+
+/* ---- 帳戶 ---- */
+
+static void login_shows_account_balance(void)
+{
+    balance = 50;
+    login();
+    ASSERT_SCREEN("Login OK", "");
+    wait_notice();
+    ASSERT_SCREEN("Account $50", "Select item");
+}
+
+static void login_from_cash_moves_credit_into_account(void)
+{
+    balance = 50;
+    insert_coin();
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Saved $20");
+    TEST_ASSERT_EQUAL(70, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");    /* 機器上不能還留著這筆錢 */
+}
+
+/* 逾時回到待機後，留在機器上的額度也會存進帳戶 */
+static void login_from_idle_moves_kept_credit_into_account(void)
+{
+    balance = 50;
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    login();
+    ASSERT_SCREEN("Login OK", "");
+    TEST_ASSERT_EQUAL(60, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void coins_go_to_the_account_when_logged_in(void)
+{
+    login();
+    wait_notice();
+    insert_coin();
+    ASSERT_SCREEN("Account $10", "Select item");
+    TEST_ASSERT_EQUAL(10, balance);
+}
+
+static void purchase_takes_money_from_the_account(void)
+{
+    balance = 30;
+    login();
+    wait_notice();
+    buy(3);
+    TEST_ASSERT_EQUAL(10, balance);
+    TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
+    finish_dispensing();
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    wait_notice();
+    ASSERT_SCREEN("Account $10", "Select item");    /* 仍然是登入狀態 */
+}
+
+static void account_without_enough_money_is_refused(void)
+{
+    balance = 10;
+    login();
+    wait_notice();
+    buy(3);
+    ASSERT_SCREEN("Not enough money", "Need $20");
+    TEST_ASSERT_EQUAL(10, balance);
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+}
+
+static void logout_returns_to_idle(void)
+{
+    login();
+    wait_notice();
+    logout();
+    ASSERT_SCREEN("Logged out", "");
+    TEST_ASSERT_EQUAL(1, logout_count);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void idle_account_is_logged_out(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Account $0", "Select item");
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    ASSERT_SCREEN("Logged out", "");
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void coin_restarts_the_account_idle_time(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void button_restarts_the_account_idle_time(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    press(1);
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void account_selection_clears_after_timeout(void)
+{
+    login();
+    wait_notice();
+    press(1);
+    run_ms(SELECT_TIMEOUT_MS - 1);
+    ASSERT_SCREEN("Item 1  $10", "Press OK");
+    run_ms(1);
+    ASSERT_SCREEN("Account $0", "Select item");
+}
+
+static void logout_before_login_is_discarded(void)
+{
+    logout();                                       /* 還沒登入，例如手機剛斷線 */
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    login();
+    wait_notice();
+    ASSERT_SCREEN("Account $0", "Select item");
+    TEST_ASSERT_EQUAL(0, logout_count);
+}
+
+static void repeated_login_does_not_log_in_again_after_logout(void)
+{
+    login();
+    wait_notice();
+    login();
+    ASSERT_SCREEN("Account $0", "Select item");
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+/* ---- 手機購買 ---- */
+
+/* 手機送出 BUY：bt.c 先扣款，再通知狀態機出貨 */
+static void phone_buy(unsigned char item, unsigned int price)
+{
+    balance -= price;
+    buy_pending = item;
+    balance_pending = 1;
+    run_ms(1);
+}
+
+static void phone_purchase_is_dispensed_without_paying_again(void)
+{
+    balance = 50;
+    login();
+    wait_notice();
+    phone_buy(3, 20);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
+    finish_dispensing();
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    wait_notice();
+    ASSERT_SCREEN("Account $30", "Select item");
+    TEST_ASSERT_EQUAL_STRING("", sent);             /* 沒有退款 */
+}
+
+static void sold_out_phone_purchase_is_refunded(void)
+{
+    unsigned char i;
+    balance = 100;
+    login();
+    wait_notice();
+    for (i = 0; i < 5; i++) {
+        phone_buy(1, 10);
+        finish_dispensing();
+        wait_notice();
+    }
+    phone_buy(1, 10);
+    ASSERT_SCREEN("Sold out", "Refunded");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    TEST_ASSERT_EQUAL(50, balance);
+    TEST_ASSERT_EQUAL_STRING("REFUND,BAL=50\r\n", sent);
+    wait_error();
+    ASSERT_SCREEN("Account $50", "Select item");
+    TEST_ASSERT_EQUAL(0, logout_count);
+}
+
+static void phone_purchase_restarts_the_idle_time(void)
+{
+    balance = 50;
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    phone_buy(1, 10);
+    finish_dispensing();
+    run_ms(1);                          /* 餘額通知等到出貨完成後才處理 */
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void balance_change_redraws_and_restarts_the_idle_time(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    balance = 70;
+    balance_pending = 1;
+    run_ms(1);
+    ASSERT_SCREEN("Account $70", "Select item");
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void phone_commands_are_read_while_dispensing(void)
+{
+    unsigned int before;
+    insert_coin();
+    buy(1);
+    before = bt_task_runs;
+    run_ms(10);
+    TEST_ASSERT_EQUAL(before + 10, bt_task_runs);
+}
+
+/* ---- 開機時馬達還沒全部啟動 ---- */
+
+static void purchases_during_start_up_take_no_money(void)
+{
+    insert_coin();
+    servo_init();                                   /* 馬達重新開始逐顆啟動 */
+    buy(1);
+    ASSERT_SCREEN("Busy", "Try again");
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");
+
+    login();
+    wait_notice();
+    TEST_ASSERT_EQUAL(10, balance);
+    servo_init();
+    phone_buy(1, 10);
+    ASSERT_SCREEN("Busy", "Refunded");
+    TEST_ASSERT_EQUAL(10, balance);
+    TEST_ASSERT_EQUAL_STRING("REFUND,BAL=10\r\n", sent);
+}
+
+/* ---- 出貨中：硬幣、按鈕、藍牙事件都等出貨完成才處理 ---- */
+
+static void busy_only_while_dispensing(void)
+{
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+    insert_coin();
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+    buy(1);
+    TEST_ASSERT_EQUAL(1, machine_is_busy());
+    run_ms(DISPENSE_MS - 1);
+    TEST_ASSERT_EQUAL(1, machine_is_busy());
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    run_ms(1);
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+}
+
+static void buttons_while_dispensing_do_not_buy_again(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    buy(2);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+/* 已知限制：出貨中 INT0 不會重新打開，所以只有第一枚會算，第二枚會漏掉（見 sensor.c） */
+static void only_first_coin_counts_while_dispensing(void)
+{
+    insert_coin();
+    buy(1);
+    coin_edge();
+    run_ms(2 * LOCKOUT_MS);
+    coin_edge();
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Cash $10", "Select item");
+}
+
+static void login_waits_until_dispensing_ends(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    login_pending = 1;
+    run_ms(DISPENSE_MS - 1);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL(0, balance);
+    run_ms(2);
+    ASSERT_SCREEN("Login OK", "Saved $10");
+    TEST_ASSERT_EQUAL(10, balance);
+}
+
+static void logout_waits_until_dispensing_ends(void)
+{
+    balance = 10;
+    login();
+    wait_notice();
+    buy(1);
+    logout_pending = 1;
+    run_ms(DISPENSE_MS - 1);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(2);
+    ASSERT_SCREEN("Logged out", "");
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+int main(void)
+{
+    UNITY_BEGIN();
+    RUN_TEST(power_on_asks_for_coin_or_login);
+    RUN_TEST(each_coin_adds_10);
+    RUN_TEST(selecting_shows_item_and_price);
+    RUN_TEST(last_selection_before_ok_is_bought);
+    RUN_TEST(holding_ok_while_tapping_an_item_does_not_buy);
+    RUN_TEST(ok_works_while_an_item_button_is_held);
+    RUN_TEST(each_item_takes_its_price_and_runs_only_its_slot);
+    RUN_TEST(remaining_credit_can_buy_again);
+    RUN_TEST(spending_all_credit_returns_to_idle);
+    RUN_TEST(not_enough_money_is_refused);
+    RUN_TEST(sold_out_item_is_refused);
+    RUN_TEST(ok_without_selection_does_nothing);
+    RUN_TEST(buttons_are_ignored_while_a_message_shows);
+    RUN_TEST(tick_during_the_pass_keeps_the_selection);
+    RUN_TEST(selection_clears_after_timeout);
+    RUN_TEST(selecting_again_restarts_the_selection_time);
+    RUN_TEST(idle_cash_returns_to_idle_and_keeps_credit);
+    RUN_TEST(coin_restarts_the_idle_time);
+    RUN_TEST(button_restarts_the_idle_time);
+    RUN_TEST(button_resumes_with_kept_credit_without_selecting);
+    RUN_TEST(coin_adds_to_kept_credit);
+    RUN_TEST(button_without_credit_stays_idle);
+    RUN_TEST(messages_disappear_after_their_time);
+    RUN_TEST(coin_during_a_message_counts_without_hiding_it);
+    RUN_TEST(login_shows_account_balance);
+    RUN_TEST(login_from_cash_moves_credit_into_account);
+    RUN_TEST(login_from_idle_moves_kept_credit_into_account);
+    RUN_TEST(coins_go_to_the_account_when_logged_in);
+    RUN_TEST(purchase_takes_money_from_the_account);
+    RUN_TEST(account_without_enough_money_is_refused);
+    RUN_TEST(logout_returns_to_idle);
+    RUN_TEST(idle_account_is_logged_out);
+    RUN_TEST(coin_restarts_the_account_idle_time);
+    RUN_TEST(button_restarts_the_account_idle_time);
+    RUN_TEST(account_selection_clears_after_timeout);
+    RUN_TEST(logout_before_login_is_discarded);
+    RUN_TEST(repeated_login_does_not_log_in_again_after_logout);
+    RUN_TEST(phone_purchase_is_dispensed_without_paying_again);
+    RUN_TEST(sold_out_phone_purchase_is_refunded);
+    RUN_TEST(phone_purchase_restarts_the_idle_time);
+    RUN_TEST(balance_change_redraws_and_restarts_the_idle_time);
+    RUN_TEST(phone_commands_are_read_while_dispensing);
+    RUN_TEST(purchases_during_start_up_take_no_money);
+    RUN_TEST(busy_only_while_dispensing);
+    RUN_TEST(buttons_while_dispensing_do_not_buy_again);
+    RUN_TEST(only_first_coin_counts_while_dispensing);
+    RUN_TEST(login_waits_until_dispensing_ends);
+    RUN_TEST(logout_waits_until_dispensing_ends);
+    return UNITY_END();
+}

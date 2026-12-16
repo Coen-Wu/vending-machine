@@ -21,7 +21,15 @@ dist/
 Thumbs.db
 
 # Claude Code 的個人設定
-.claude/
+.claude/*
+!.claude/skills/
 
 # MPLAB 除錯產物
 debug/
+
+# TLC 和 TLA+ 工具產生的檔案
+tla/states/
+tla/*.out
+tla/*_TTrace_*
+tla/*.tex
+tla/*.pdf

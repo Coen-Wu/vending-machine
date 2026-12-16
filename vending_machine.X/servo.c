@@ -64,6 +64,7 @@ void servo_init(void)
         pulse_us[i + 4] = 0;
         disp_state[i] = DS_IDLE;
     }
+    started = 0;
     cur_slot = 0;
     pin_high = 0;
     T1CON = 0b10000000;         /* RD16=1, 預除 1:1, 內部時脈, 先不啟動 */

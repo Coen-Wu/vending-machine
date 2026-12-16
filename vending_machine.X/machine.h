@@ -1,0 +1,19 @@
+/* machine.h - 販賣機狀態機：投幣、選商品、付款、出貨、登入登出 */
+#ifndef MACHINE_H
+#define MACHINE_H
+
+/* ---- 可調整常數 ---- */
+#define IDLE_TIMEOUT_MS     120000u /* CASH / ACCOUNT 2 分鐘沒操作 */
+#define SELECT_TIMEOUT_MS   10000u  /* 選了商品沒按確認，10 秒清除選擇 */
+#define ERROR_SHOW_MS       1500u   /* 錯誤訊息顯示時間 */
+#define NOTICE_SHOW_MS      1500u   /* 一般提示（例如已存入帳戶）顯示時間 */
+
+/* 回到剛開機的狀態並畫出待機畫面
+ * 要在所有模組初始化和 interrupts_enable() 之後呼叫，因為會用到 millis() */
+void machine_init(void);
+/* 跑一圈狀態機，不阻塞；主迴圈要不停呼叫 */
+void machine_step(void);
+/* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用 */
+unsigned char machine_is_busy(void);
+
+#endif

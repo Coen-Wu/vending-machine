@@ -1,4 +1,4 @@
-/* button.h - 商品鍵 RB2..RB5、確認鍵 RA4，外接電阻（負責：Chenghan） */
+/* button.h - 商品鍵 RB2..RB5、確認鍵 RA4，三腳按鈕模組，按下為 1（負責：Chenghan） */
 #ifndef BUTTON_H
 #define BUTTON_H
 

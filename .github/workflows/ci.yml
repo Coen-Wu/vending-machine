@@ -1,0 +1,85 @@
+# 每個 PR 和推到 main、develop 時自動檢查。
+# 檢查都是呼叫 make，在自己電腦上也能跑，說明在 AGENTS.md。
+name: CI
+
+on:
+  pull_request:           # 不限目標分支，疊在別的 PR 上的也會檢查
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+# 同一個 PR 有新的 commit 時，取消還在跑的舊檢查
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # format-overflow 只警告不擋：gcc 不知道 machine.c 的 sel 只會是 1~4，
+      # 以為 "Item %u sold out" 可能超過 17 bytes。真的越界由下面的 Sanitizers 檢查
+      - name: Unit tests
+        run: make -C test EXTRA_CFLAGS="-Werror -Wno-error=format-overflow"
+
+      # 前面失敗也繼續跑，一次看到所有問題
+      - name: Sanitizers
+        if: ${{ !cancelled() }}
+        run: make -C test sanitize
+
+      - name: MPLAB X file list
+        if: ${{ !cancelled() }}
+        run: make -C test check-project
+
+  # 真的用 XC8 編譯，包含測試沒碰到的 main.c、isr.c、bt.c。
+  # 升級版本時，版本和 SHA-256 要一起改，AGENTS.md 也要改
+  xc8:
+    name: XC8 compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      XC8_VERSION: "4.00"
+      XC8_SHA256: a24104a8f1fa3dcd2e18d8e42c08485a6c26d5789960ed8bcc7e6bdc2c6b46c6
+      DFP_VERSION: 1.6.159
+      DFP_SHA256: 9ce1663629abf149a8d1361ca2564c5a6cb85eb849c35fb5c09ccf4bf0dc5f2d
+    steps:
+      - uses: actions/checkout@v7
+
+      # 只存兩個下載檔，不用每次都跟 Microchip 下載
+      - name: Restore XC8 downloads
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/downloads
+          key: xc8-${{ env.XC8_VERSION }}-dfp-${{ env.DFP_VERSION }}
+
+      - name: Download XC8 and device pack
+        if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/downloads"
+          cd "$RUNNER_TEMP/downloads"
+          curl -fsSL --retry 3 --retry-all-errors -o xc8.tar.xz \
+            "https://ww1.microchip.com/downloads/aemDocuments/documents/DEV/ProductDocuments/SoftwareTools/xc8-v$XC8_VERSION-full-install-linux-x64.tar.xz"
+          curl -fsSL --retry 3 --retry-all-errors -o dfp.zip \
+            "https://packs.download.microchip.com/Microchip.PIC18Fxxxx_DFP.$DFP_VERSION.atpack"
+
+      - name: Check and unpack
+        run: |
+          cd "$RUNNER_TEMP/downloads"
+          echo "$XC8_SHA256  xc8.tar.xz" | sha256sum -c -
+          echo "$DFP_SHA256  dfp.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/xc8" "$RUNNER_TEMP/dfp"
+          tar -xJf xc8.tar.xz -C "$RUNNER_TEMP/xc8" --strip-components=1
+          unzip -q dfp.zip 'xc8/*' -d "$RUNNER_TEMP/dfp"
+
+      - name: Compile firmware
+        run: |
+          export XC8_CC="$RUNNER_TEMP/xc8/bin/xc8-cc"
+          export XC8_DFP="$RUNNER_TEMP/dfp/xc8"
+          make -C test xc8
