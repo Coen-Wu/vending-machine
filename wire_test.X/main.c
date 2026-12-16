@@ -2,7 +2,7 @@
  * wire_test - 接線測試（PIC18F4520，內部 8 MHz），偵測漏接和鬆脫
  * 腳位跟 vending_machine.X 完全一樣，燒進去就能測，不用改線。
  *
- * 自動偵測（12 條）：RB0、RB2~RB5、RA4、RC7、RD0~RD4
+ * 自動偵測（11 條）：RB0、RB2~RB5、RA4、RD0~RD4
  *   每支腳輪流測，約 15 ms 測完一輪：
  *     1. 讀現在的電位 v
  *     2. 輸出相反的電位幾微秒，再放開變回輸入
@@ -10,7 +10,9 @@
  *   LCD 的 D4~D7、RS 靠 LCD 內部的上拉電阻，所以固定先拉低，看會不會回到高。
  *   斷過又接回來會記成 LOOSE 和次數，所以晃線就能找出鬆脫。
  *
- * 藍牙 RC6：送 AT，HM-10 回 OK 才算通過（手機連線中不會回 OK）。
+ * 藍牙 RC6、RC7：大約每 3 秒送一次 AT，HM-10 回 OK 代表兩條都通。
+ *   手機連線中不會回 OK，所以也會顯示 BT no reply。
+ *   RC7 不用上面的方法測：實測線有接好也會顯示 OPEN。
  *
  * PIC 測不到、要用眼睛看的：
  *   RD5（LCD E）  ：右上角的 * 要一直閃；不閃或沒有字就是 E 或 LCD 電源有問題
@@ -36,11 +38,10 @@
 
 /* ---------------- 自動偵測的腳位 ---------------- */
 
-#define PIN_COUNT   12
+#define PIN_COUNT   11
 #define INPUT_COUNT 6           /* 編號 0~5 是投幣和按鈕 */
 #define PIN_OK_KEY  5
-#define PIN_BT      6
-#define PIN_LCD     7           /* 編號 7 以後都是 LCD */
+#define PIN_LCD     6           /* 編號 6 以後都是 LCD */
 
 typedef struct {
     volatile unsigned char *port, *lat, *tris;
@@ -55,7 +56,6 @@ static const pin_t pins[PIN_COUNT] = {
     {&PORTB, &LATB, &TRISB, 0x10, "RB4 KEY3"},
     {&PORTB, &LATB, &TRISB, 0x20, "RB5 KEY4"},
     {&PORTA, &LATA, &TRISA, 0x10, "RA4 OK"},
-    {&PORTC, &LATC, &TRISC, 0x80, "RC7 BT TX"},
     {&PORTD, &LATD, &TRISD, 0x01, "RD0 D4"},
     {&PORTD, &LATD, &TRISD, 0x02, "RD1 D5"},
     {&PORTD, &LATD, &TRISD, 0x04, "RD2 D6"},
@@ -135,7 +135,7 @@ static unsigned char probe_once(unsigned char i, unsigned char *value)
     if (i >= PIN_LCD) v = 1;                    /* LCD：內部上拉，應該回到高 */
     else v = (*port & m) ? 1 : 0;
 
-    /* 關中斷：馬達中斷也會改 LATA、LATC；也確保只推幾微秒，
+    /* 關中斷：馬達中斷也會改 LATA；也確保只推幾微秒，
      * 按鈕按著時模組會跟我們互推，時間要短 */
     INTCONbits.GIE = 0;
     if (v) *lat &= n; else *lat |= m;
@@ -161,8 +161,6 @@ static void monitor_step(void)
 
     next_pin++;
     if (next_pin == PIN_COUNT) next_pin = 0;
-
-    if (i == PIN_BT && RCSTAbits.SPEN) return;  /* UART 使用中，不能動 RC7 */
 
     /* 連續 3 次都沒接到才算，避免剛好碰到訊號變化 */
     for (tries = 0; tries < 3 && !ok; tries++) ok = probe_once(i, &v);
@@ -269,24 +267,20 @@ static void lcd_heartbeat(void)
     lcd_send(1, on ? '*' : ' ');
 }
 
-/* ---------------- 藍牙 ----------------
- * UART 只在收送時打開，其他時間 RC7 要當一般腳位來偵測 */
+/* ---------------- 藍牙 ---------------- */
 
-static void uart_on(void)
+/* 9600 baud，跟 bt.c 一樣 */
+static void uart_init(void)
 {
-    TRISCbits.TRISC6 = 1;
+    TRISCbits.TRISC6 = 1;       /* EUSART 規定兩支都設成輸入 */
+    TRISCbits.TRISC7 = 1;
+    BAUDCONbits.BRG16 = 1;
+    TXSTAbits.BRGH = 1;
+    SPBRGH = 0;
+    SPBRG = 207;
     RCSTAbits.SPEN = 1;
     TXSTAbits.TXEN = 1;
     RCSTAbits.CREN = 1;
-}
-
-static void uart_off(void)
-{
-    while (!TXSTAbits.TRMT) ;                   /* 等最後一個字送完 */
-    TRISCbits.TRISC6 = 0;                       /* LATC6 = 1：線保持閒置的高電位 */
-    RCSTAbits.CREN = 0;
-    TXSTAbits.TXEN = 0;
-    RCSTAbits.SPEN = 0;
 }
 
 static void uart_text(const char *s)
@@ -320,15 +314,16 @@ static unsigned char uart_wait_ok(void)
 
 static void bt_check(void)
 {
-    uart_on();
+    unsigned char c;
+
     run_ms(100);                                /* 跟前一段文字隔開，HM-10 才認得 AT */
+    while (PIR1bits.RCIF) c = RCREG;            /* 丟掉之前收到的字 */
     uart_text("AT");
     bt_ok = uart_wait_ok();
     if (!bt_ok) {                               /* 有些相容模組要有換行才會回 */
         uart_text("\r\n");
         bt_ok = uart_wait_ok();
     }
-    uart_off();
 }
 
 /* 把所有問題送到手機 */
@@ -337,8 +332,6 @@ static void bt_report(void)
     char buf[32];
     unsigned char i, bad = 0;
 
-    uart_on();
-    __delay_ms(2);
     for (i = 0; i < PIN_COUNT; i++) {
         if (open_count[i] == 0) continue;
         bad = 1;
@@ -346,8 +339,7 @@ static void bt_report(void)
                 pins[i].name, open_count[i]);
         uart_text(buf);
     }
-    if (!bad) uart_text("12 wires OK\r\n");
-    uart_off();
+    if (!bad) uart_text("11 wires OK\r\n");
 }
 
 /* ---------------- 畫面與主程式 ---------------- */
@@ -359,8 +351,7 @@ static unsigned char next_fault(unsigned char from)
         if (open_count[from]) return from;
         from++;
     }
-    /* RC7 沒接時一定收不到 OK，只報 RC7 就好 */
-    if (from == PIN_COUNT && !bt_ok && !is_open[PIN_BT]) return from;
+    if (from == PIN_COUNT && !bt_ok) return from;
     return 255;
 }
 
@@ -368,7 +359,7 @@ static void draw_fault(unsigned char i)
 {
     char l1[24], l2[24];
     if (i == PIN_COUNT) {
-        lcd_show("BT no reply", "RC6/phone linked");
+        lcd_show("BT no reply", "RC6 RC7 or phone");
         return;
     }
     sprintf(l1, "%s %s", is_open[i] ? "OPEN" : "LOOSE", pins[i].name);
@@ -387,7 +378,7 @@ static void draw_ok(void)
             left = 1;
         }
     }
-    lcd_show("Wires OK 12+BT", left ? l2 : "Inputs OK");
+    lcd_show("Wires OK 11+BT", left ? l2 : "Inputs OK");
 }
 
 /* 動一顆馬達：平常位置 -> 出貨位置 -> 平常位置，然後停止送訊號 */
@@ -437,17 +428,14 @@ void main(void)
 
     LATA = 0x00;
     LATB = 0x00;
-    LATC = 0x40;                /* RC6 閒置是高電位 */
+    LATC = 0x00;
     LATD = 0x00;
     TRISA = 0xF0;               /* RA0~RA3 馬達輸出 */
     TRISB = 0xFF;
-    TRISC = 0xB0;               /* RC0~RC3 馬達、RC6 輸出 */
+    TRISC = 0xF0;               /* RC0~RC3 馬達 */
     TRISD = 0xC0;
 
-    BAUDCONbits.BRG16 = 1;      /* 9600 baud，跟 bt.c 一樣 */
-    TXSTAbits.BRGH = 1;
-    SPBRGH = 0;
-    SPBRG = 207;
+    uart_init();
 
     T1CON = 0x80;
     tmr1_load(100);
