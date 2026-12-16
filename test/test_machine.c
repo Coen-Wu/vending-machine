@@ -140,12 +140,39 @@ static void insert_coin(void)
     run_ms(1);
 }
 
+/* 擋住光束 ms 毫秒 */
+static void block_beam(unsigned long ms)
+{
+    PORTBbits.RB1 = 0;
+    run_ms(ms);
+    PORTBbits.RB1 = 1;
+}
+
+/* 用指定的長度擋三下，中間隔 0.5 秒 */
+static void beam_pattern(unsigned long first, unsigned long second, unsigned long third)
+{
+    block_beam(first);
+    run_ms(500);
+    block_beam(second);
+    run_ms(500);
+    block_beam(third);
+    run_ms(500);
+}
+
+/* 長長短：從待機畫面打開管理者選單 */
+static void open_admin(void)
+{
+    beam_pattern(1200, 1200, 200);
+}
+
 /* ---- 檢查 ---- */
 
 #define ASSERT_SCREEN(l1, l2) do {          \
     TEST_ASSERT_EQUAL_STRING(l1, line1);    \
     TEST_ASSERT_EQUAL_STRING(l2, line2);    \
 } while (0)
+
+#define ASSERT_ADMIN_MENU()  ASSERT_SCREEN("1 Sales 2 Stock", "3 Account 4 Exit")
 
 /* 正在出貨的貨道，bit 0~3 = 貨道 1~4 */
 static unsigned char busy_slots(void)
@@ -214,6 +241,7 @@ void setUp(void)
 {
     unsigned char b;
     for (b = 1; b <= OK_BUTTON; b++) set_button(b, 0);
+    PORTBbits.RB1 = 1;                  /* 光束沒被擋住 */
     buttons_init();
     servo_init();
     machine_init();
@@ -988,6 +1016,118 @@ static void reconnecting_during_an_account_purchase(void)
     ASSERT_SCREEN("Account $20", "Select item");
 }
 
+/* ---- 管理者模式：進入和離開 ---- */
+
+static void beam_pattern_opens_the_admin_menu(void)
+{
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
+static void beam_pattern_limits(void)
+{
+    static const struct { unsigned int first, second, third; unsigned char opens; } c[] = {
+        {1000, 1000, 400, 1},
+        { 999, 1000, 400, 0},
+        {1000,  999, 400, 0},
+        {1000, 1000, 401, 0},
+        {1200,  700, 200, 0},
+        { 200, 1200, 200, 0},
+    };
+    unsigned char i;
+    for (i = 0; i < sizeof c / sizeof c[0]; i++) {
+        setUp();
+        beam_pattern(c[i].first, c[i].second, c[i].third);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(c[i].opens ? "1 Sales 2 Stock" : "Insert coin", line1,
+                                         c[i].opens ? "should open" : "should stay closed");
+    }
+}
+
+static void beam_gap_just_under_2_s_is_accepted(void)
+{
+    block_beam(1200);
+    run_ms(1999);
+    block_beam(1200);
+    run_ms(1999);
+    block_beam(200);
+    run_ms(500);
+    ASSERT_ADMIN_MENU();
+}
+
+static void long_beam_gap_restarts_the_pattern(void)
+{
+    block_beam(1200);
+    run_ms(500);
+    block_beam(1200);
+    run_ms(2000);
+    block_beam(200);
+    run_ms(500);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
+static void beam_pattern_is_ignored_while_a_customer_uses_the_machine(void)
+{
+    insert_coin();
+    open_admin();
+    ASSERT_SCREEN("Cash $10", "Select item");
+    login();
+    wait_notice();
+    open_admin();
+    ASSERT_SCREEN("Account $10", "Select item");
+}
+
+static void beam_block_begun_outside_idle_does_not_count(void)
+{
+    login();
+    wait_notice();
+    logout();
+    ASSERT_SCREEN("Logged out", "");
+    run_ms(NOTICE_SHOW_MS - 500);
+    open_admin();                       /* 第一下在訊息消失前 0.5 秒就開始 */
+    ASSERT_SCREEN("Insert coin", "or BT login");
+    open_admin();
+    ASSERT_ADMIN_MENU();
+}
+
+static void pattern_started_before_a_coin_does_not_continue_after_it(void)
+{
+    block_beam(1200);
+    run_ms(100);
+    block_beam(1200);
+    insert_coin();
+    buy(3);                             /* 額度用完，出貨後回到待機 */
+    finish_dispensing();
+    wait_notice();
+    block_beam(200);
+    run_ms(500);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void admin_exit_button_keeps_credit(void)
+{
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    open_admin();
+    ASSERT_ADMIN_MENU();
+    press(4);
+    ASSERT_SCREEN("Admin mode", "Bye");
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void admin_menu_closes_after_60_s(void)
+{
+    open_admin();
+    press(OK_BUTTON);                   /* 確認鍵沒有功能，但算有人在操作 */
+    ASSERT_ADMIN_MENU();
+    run_ms(ADMIN_TIMEOUT_MS - 1);
+    ASSERT_ADMIN_MENU();
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1050,5 +1190,14 @@ int main(void)
     RUN_TEST(new_login_clears_the_selection);
     RUN_TEST(login_and_disconnect_during_a_cash_purchase);
     RUN_TEST(reconnecting_during_an_account_purchase);
+    RUN_TEST(beam_pattern_opens_the_admin_menu);
+    RUN_TEST(beam_pattern_limits);
+    RUN_TEST(beam_gap_just_under_2_s_is_accepted);
+    RUN_TEST(long_beam_gap_restarts_the_pattern);
+    RUN_TEST(beam_pattern_is_ignored_while_a_customer_uses_the_machine);
+    RUN_TEST(beam_block_begun_outside_idle_does_not_count);
+    RUN_TEST(pattern_started_before_a_coin_does_not_continue_after_it);
+    RUN_TEST(admin_exit_button_keeps_credit);
+    RUN_TEST(admin_menu_closes_after_60_s);
     return UNITY_END();
 }

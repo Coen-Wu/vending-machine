@@ -5,6 +5,7 @@
  *   ST_CASH    : 現金模式，用機器上的 credit 選商品
  *   ST_ACCOUNT : 帳戶模式（藍牙已登入），用帳戶餘額選商品
  *   ST_SEND    : 已扣款，馬達出貨中
+ *   ST_ADMIN   : 管理者模式，待機時用手擋遮斷器「長、長、短」進入
  *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
  * 全部非阻塞，計時一律用 millis()。
@@ -24,7 +25,7 @@ static const unsigned char stock_full[4] = {3, 3, 5, 5};   /* 開機時每個貨
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static unsigned char stock[4];      /* 由 machine_init() 補滿 */
 
-typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND } state_t;
+typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 
 static state_t  state;
 static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
@@ -36,6 +37,12 @@ static unsigned long sel_t0;             /* 選擇商品的時間（10 秒逾時
 static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
 static unsigned long msg_t0;
 static unsigned int msg_ms;
+
+/* 進入管理者模式的手勢 */
+static unsigned char beam_prev;          /* 上一圈有沒有被擋 */
+static unsigned long beam_t0;            /* 上次擋住或放開的時間 */
+static unsigned char beam_counts;        /* 1 = 這一下是在待機畫面開始的，才算數 */
+static unsigned char beam_step;          /* 已經擋對幾下「長」（0..2） */
 
 /* 目前模式下可用的錢 */
 static unsigned int available(void)
@@ -50,6 +57,8 @@ static void draw_screen(void)
 
     if (state == ST_SEND) {
         lcd_show("Dispensing...", "Please wait");
+    } else if (state == ST_ADMIN) {
+        lcd_show("1 Sales 2 Stock", "3 Account 4 Exit");
     } else if (state == ST_IDLE) {
         if (credit > 0) {
             sprintf(l2, "Credit $%u", credit);
@@ -201,6 +210,49 @@ static unsigned char handle_bt_purchase(void)
     return 1;
 }
 
+/*
+ * 看遮斷器的手勢，完成「長、長、短」時回傳 1。一下的長短等放開才知道。
+ * ready = 正在顯示待機畫面；不是的話從頭來，之前開始的那一下也不算。
+ */
+static unsigned char admin_pattern(unsigned char ready, unsigned long now)
+{
+    unsigned char blocked = sensor_beam_blocked();
+    unsigned long len = now - beam_t0;          /* 目前這一下或空檔已經多久 */
+
+    if (!ready) {
+        beam_step = 0;
+        beam_counts = 0;
+        beam_prev = blocked;
+        return 0;
+    }
+    if (!beam_prev && len >= BEAM_GAP_MS) beam_step = 0;    /* 停太久 */
+    if (blocked == beam_prev) return 0;
+
+    beam_prev = blocked;
+    beam_t0 = now;
+    if (blocked) {
+        beam_counts = 1;
+        return 0;
+    }
+    if (!beam_counts) return 0;
+    if (beam_step < 2) {
+        if (len >= BEAM_LONG_MS) beam_step++;
+        else beam_step = 0;
+        return 0;
+    }
+    beam_step = 0;
+    return len <= BEAM_SHORT_MS;
+}
+
+/* 管理者選單的按鈕 */
+static void admin_button(unsigned char b)
+{
+    if (b == 4) {
+        enter(ST_IDLE);                         /* credit 保留 */
+        show_temp("Admin mode", "Bye", NOTICE_SHOW_MS);
+    }
+}
+
 /* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用（bt.c 以 extern 宣告後呼叫） */
 unsigned char machine_is_busy(void)
 {
@@ -213,6 +265,7 @@ void machine_init(void)
     unsigned char i;
     for (i = 0; i < 4; i++) stock[i] = stock_full[i];
     credit = 0;
+    beam_prev = beam_counts = beam_step = 0;
     enter(ST_IDLE);
 }
 
@@ -220,7 +273,7 @@ void machine_init(void)
 void machine_step(void)
 {
     unsigned long now;
-    unsigned char coins, btn;
+    unsigned char coins, btn, pattern;
 
     servo_update();
     bt_task();
@@ -247,6 +300,7 @@ void machine_step(void)
     if (coins) credit_coins(coins, now);
     btn = read_button();
     if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
+    pattern = admin_pattern(state == ST_IDLE && !msg_active, now);
 
     /* 登入事件只表示「有新的登入」，現在是不是還登入要問 account：手機可能在出貨中登入又斷線 */
     switch (state) {
@@ -255,8 +309,10 @@ void machine_step(void)
             login_with_credit();
         } else if (coins) {
             enter(ST_CASH);
-        } else if (btn != 0 && credit > 0) {
-            enter(ST_CASH);             /* 用留下的額度繼續買；這次按鍵不算選擇 */
+        } else if (btn != 0) {
+            if (credit > 0) enter(ST_CASH);     /* 用留下的額度繼續買；這次按鍵不算選擇 */
+        } else if (pattern) {
+            enter(ST_ADMIN);
         }
         break;
 
@@ -300,6 +356,16 @@ void machine_step(void)
         if (sel != 0 && now - sel_t0 >= SELECT_TIMEOUT_MS) {
             sel = 0;
             draw_screen();
+        }
+        break;
+
+    case ST_ADMIN:
+        if (btn != 0) {
+            last_action = now;
+            admin_button(btn);
+        }
+        if (state == ST_ADMIN && now - last_action >= ADMIN_TIMEOUT_MS) {
+            enter(ST_IDLE);             /* credit 保留 */
         }
         break;
 

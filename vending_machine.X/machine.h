@@ -1,4 +1,4 @@
-/* machine.h - 販賣機狀態機：投幣、選商品、付款、出貨、登入登出 */
+/* machine.h - 販賣機狀態機：投幣、選商品、付款、出貨、登入登出、管理者模式 */
 #ifndef MACHINE_H
 #define MACHINE_H
 
@@ -7,6 +7,10 @@
 #define SELECT_TIMEOUT_MS   10000u  /* 選了商品沒按確認，10 秒清除選擇 */
 #define ERROR_SHOW_MS       1500u   /* 錯誤訊息顯示時間 */
 #define NOTICE_SHOW_MS      1500u   /* 一般提示（例如已存入帳戶）顯示時間 */
+#define BEAM_LONG_MS        1000u   /* 進入管理者模式的手勢：擋住這麼久以上算「長」 */
+#define BEAM_SHORT_MS       400u    /* 擋住這麼久以下算「短」 */
+#define BEAM_GAP_MS         2000u   /* 兩下之間隔這麼久就要重來 */
+#define ADMIN_TIMEOUT_MS    60000u  /* 管理者模式 1 分鐘沒操作 */
 
 /* 回到剛開機的狀態並畫出待機畫面
  * 要在所有模組初始化和 interrupts_enable() 之後呼叫，因為會用到 millis() */

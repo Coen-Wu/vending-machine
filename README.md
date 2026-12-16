@@ -46,6 +46,7 @@ stateDiagram-v2
     state "現金模式 CASH" as CASH
     state "帳戶模式 ACCOUNT" as ACCOUNT
     state "出貨中 SEND" as SEND
+    state "管理者模式 ADMIN" as ADMIN
 
     [*] --> IDLE
     IDLE --> CASH : 投幣
@@ -58,9 +59,12 @@ stateDiagram-v2
     SEND --> CASH : 完成，還有額度
     SEND --> IDLE : 完成，額度用完
     SEND --> ACCOUNT : 完成
+    IDLE --> ADMIN : 紅外線長長短
+    ADMIN --> IDLE : 離開／60 秒沒操作
+    ADMIN --> ACCOUNT : 登入，額度存入
 ```
 
-- 「逾時」是 2 分鐘沒操作。現金模式逾時後額度會保留，在待機畫面按任意按鈕可以回到現金模式。
+- 「逾時」是 2 分鐘沒操作，管理者模式則是 60 秒。現金模式逾時後額度會保留，在待機畫面按任意按鈕可以回到現金模式。
 - 餘額不足或售完時不會扣款，留在原本的模式。
 - 出貨完成後會回到付款前的模式；現金額度用完則回到待機。
 
