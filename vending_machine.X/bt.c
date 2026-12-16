@@ -35,7 +35,7 @@ static char line[LINE_MAX + 1];
 static unsigned char line_len;
 static unsigned char line_overflowed;
 
-static unsigned char login_event, logout_event, buy_event, balance_event;
+static unsigned char login_event, buy_event, balance_event;
 
 void bt_send(const char *s)
 {
@@ -91,12 +91,10 @@ static unsigned char parse_number(const char *s, unsigned int *value)
     return 1;
 }
 
+/* No event: main asks account_is_logged_in(). */
 static void do_logout(void)
 {
-    if (account_is_logged_in()) {
-        account_logout();
-        logout_event = 1;
-    }
+    account_logout();
 }
 
 static void cmd_register(char *args)
@@ -284,13 +282,6 @@ unsigned char bt_login_event(void)
 {
     unsigned char e = login_event;
     login_event = 0;
-    return e;
-}
-
-unsigned char bt_logout_event(void)
-{
-    unsigned char e = logout_event;
-    logout_event = 0;
     return e;
 }
 

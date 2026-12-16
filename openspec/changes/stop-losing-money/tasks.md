@@ -28,8 +28,8 @@ Two commits: one for 3.1 and 3.2, one for 3.3 and 3.4.
 
 Two commits: one for 4.1 and 4.2, one for 4.3 and 4.4.
 
-- [ ] 4.1 In `test/test_machine.c`, add a fake `account_is_logged_in()` and move the mid-pass clock tick as described in `design.md`. Add tests for login then disconnect during a cash dispense (credit kept, cash mode), and for disconnect then login during an account dispense (still logged in). Verify that only the new tests fail, for those reasons.
-- [ ] 4.2 Use `account_is_logged_in()` in `machine.c` as described in `design.md`, and remove `bt_logout_event()` and its flag from `bt.c`, `bt.h` and the fake. Verify that `make -C test` passes.
+- [x] 4.1 In `test/test_machine.c`, add a fake `account_is_logged_in()` and move the mid-pass clock tick as described in `design.md`. Add tests for login then disconnect during a cash dispense (credit kept, cash mode), and for disconnect then login during an account dispense (still logged in). Verify that only the new tests fail, for those reasons.
+- [x] 4.2 Use `account_is_logged_in()` in `machine.c` as described in `design.md`, and remove `bt_logout_event()` and its flag from `bt.c`, `bt.h` and the fake. Verify that `make -C test` passes.
 - [x] 4.3 Add a test that a login in account mode clears the selection, and that OK then buys nothing. Verify that it fails because the item is bought.
 - [x] 4.4 Clear the selection on a login event in account mode. Verify that `make -C test` passes.
 

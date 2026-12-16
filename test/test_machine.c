@@ -34,21 +34,14 @@ void lcd_show(const char *l1, const char *l2)
 }
 
 /* ---- 假的藍牙：測試設成 1 代表有一個事件，讀走就清掉 ---- */
-static unsigned char login_pending, logout_pending;
+static unsigned char login_pending;
 static unsigned char tick_mid_pass;     /* 1 = 這一圈讀完時間之後，再多過 1 ms */
 
 unsigned char bt_login_event(void)
 {
     unsigned char e = login_pending;
-    login_pending = 0;
-    return e;
-}
-
-unsigned char bt_logout_event(void)
-{
-    unsigned char e = logout_pending;
     if (tick_mid_pass) advance_ms(1);   /* machine_step() 在處理按鈕前會呼叫這裡 */
-    logout_pending = 0;
+    login_pending = 0;
     return e;
 }
 
@@ -77,6 +70,7 @@ unsigned char bt_balance_event(void)
 static unsigned char logged_in;
 static unsigned int balance, logout_count;
 
+unsigned char account_is_logged_in(void) { return logged_in; }
 unsigned int account_balance(void) { return logged_in ? balance : 0; }
 
 void account_logout(void)
@@ -195,10 +189,9 @@ static void phone_logs_in(void)
     login_pending = 1;
 }
 
-/* bt.c 收到並處理完登出指令或斷線，狀態機還沒看到。沒登入時不會有事件 */
+/* bt.c 收到並處理完登出指令或斷線，狀態機還沒看到 */
 static void phone_logs_out(void)
 {
-    if (logged_in) logout_pending = 1;
     logged_in = 0;
 }
 
@@ -227,7 +220,7 @@ void setUp(void)
     run_ms(8 * SERVO_START_MS);         /* 等馬達都啟動，按鈕和投幣模組也回到穩定狀態 */
     sensor_init();
 
-    logged_in = login_pending = logout_pending = tick_mid_pass = 0;
+    logged_in = login_pending = tick_mid_pass = 0;
     buy_pending = balance_pending = 0;
     balance = logout_count = 0;
     sent[0] = '\0';
@@ -942,6 +935,38 @@ static void new_login_clears_the_selection(void)
     ASSERT_SCREEN("Account $50", "Select item");
 }
 
+/* ---- 出貨中手機連上又斷線，或斷線又連上 ---- */
+
+static void login_and_disconnect_during_a_cash_purchase(void)
+{
+    insert_coin();
+    insert_coin();
+    buy(1);
+    phone_logs_in();
+    phone_logs_out();
+    finish_dispensing();
+    run_ms(1);
+    wait_notice();
+    ASSERT_SCREEN("Cash $10", "Select item");
+    TEST_ASSERT_EQUAL(0, balance);
+}
+
+static void reconnecting_during_an_account_purchase(void)
+{
+    balance = 30;
+    login();
+    wait_notice();
+    buy(1);
+    phone_logs_out();
+    phone_logs_in();
+    finish_dispensing();
+    run_ms(1);
+    TEST_ASSERT_TRUE(logged_in);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    wait_notice();
+    ASSERT_SCREEN("Account $20", "Select item");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1001,5 +1026,7 @@ int main(void)
     RUN_TEST(coin_that_does_not_fit_stays);
     RUN_TEST(refund_that_does_not_fit_stays);
     RUN_TEST(new_login_clears_the_selection);
+    RUN_TEST(login_and_disconnect_during_a_cash_purchase);
+    RUN_TEST(reconnecting_during_an_account_purchase);
     return UNITY_END();
 }

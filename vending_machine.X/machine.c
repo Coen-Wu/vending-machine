@@ -247,11 +247,11 @@ void machine_step(void)
     if (coins) credit_coins(coins, now);
     btn = read_button();
     if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
-    if (state != ST_ACCOUNT) (void)bt_logout_event();   /* 丟掉未登入時的舊登出事件 */
 
+    /* 登入事件只表示「有新的登入」，現在是不是還登入要問 account：手機可能在出貨中登入又斷線 */
     switch (state) {
     case ST_IDLE:
-        if (bt_login_event()) {
+        if (bt_login_event() && account_is_logged_in()) {
             login_with_credit();
         } else if (coins) {
             enter(ST_CASH);
@@ -261,7 +261,7 @@ void machine_step(void)
         break;
 
     case ST_CASH:
-        if (bt_login_event()) {
+        if (bt_login_event() && account_is_logged_in()) {
             login_with_credit();
             break;
         }
@@ -286,7 +286,7 @@ void machine_step(void)
             last_action = now;
             if (!msg_active) draw_screen();
         }
-        if (bt_logout_event() || now - last_action >= IDLE_TIMEOUT_MS) {
+        if (!account_is_logged_in() || now - last_action >= IDLE_TIMEOUT_MS) {
             account_logout();
             enter(ST_IDLE);
             show_temp("Logged out", "", NOTICE_SHOW_MS);
