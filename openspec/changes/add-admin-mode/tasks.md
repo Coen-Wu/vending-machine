@@ -4,8 +4,8 @@
 
 One commit. From here until group 3 the model describes the firmware this change is heading for.
 
-- [ ] 1.1 Add `ADMIN` to `Design.tla` and `MainLoop.tla` as listed in `design.md`, with the new stock property in `Design.cfg`, `Firmware.cfg` and `run.sh`, and update `tla/README.md`. Verify that `tla/run.sh` passes with unchanged bounds.
-- [ ] 1.2 Check in a scratch copy that the model can still fail: restock in `IDLE` and verify that the new property is violated; ignore logins in `ADMIN` and verify that `SessionMatchesState` is violated.
+- [x] 1.1 Add `ADMIN` to `Design.tla` and `MainLoop.tla` as listed in `design.md`, with the new stock property in `Design.cfg`, `Firmware.cfg` and `run.sh`, and update `tla/README.md`. Verify that `tla/run.sh` passes with unchanged bounds.
+- [x] 1.2 Check in a scratch copy that the model can still fail: restock in `IDLE` and verify that the new property is violated; ignore logins in `ADMIN` and verify that `SessionMatchesState` is violated.
 
 ## 2. Beam sensor
 

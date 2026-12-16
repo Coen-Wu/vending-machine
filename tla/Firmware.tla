@@ -7,7 +7,8 @@
 (*   - the login state comes from account_is_logged_in(), not from events  *)
 (*   - bt_task() handles no more input while a BUY is pending              *)
 (*                                                                         *)
-(* Not modelled: power loss, dropped UART bytes, PWM timing, the LCD.      *)
+(* Not modelled: power loss, dropped UART bytes, PWM timing, the LCD, the  *)
+(* lengths in the beam pattern that opens the admin menu.                  *)
 (***************************************************************************)
 EXTENDS MainLoop
 
@@ -39,6 +40,7 @@ ImplementsDesign   == D!Spec
 DesignProgress     == D!Progress
 DesignDiagram      == D!FollowsDiagram
 DesignTypeOK       == D!TypeOK
+DesignStock        == D!StockGrowsOnlyInAdmin
 DesignNeverEmpty   == D!NeverDispenseEmptySlot
 ----------------------------------------------------------------------------
 \* Properties that Design cannot express

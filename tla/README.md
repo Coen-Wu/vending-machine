@@ -4,7 +4,7 @@ Three levels, each a refinement of the one above:
 
     Ledger      money only moves, it never vanishes or appears
       ^  Design!ImplementsLedger
-    Design      the state diagram: login, coins, buying, refunds
+    Design      the state diagram: login, coins, buying, refunds, admin mode
       ^  Firmware!ImplementsDesign
     Firmware    vending_machine.X: main loop, interrupts, event flags
 
@@ -35,6 +35,7 @@ to `$OUT` (default `$TMPDIR/vending-tla`).
 
 Limits: 2 accounts, 2 products, stock 1, up to 2 coins and 4 commands (progress: 1 coin,
 3 commands). A pass is exhaustive only within these bounds. Refinement covers safety;
+stock may only grow in admin mode;
 progress is checked separately (`Design!Progress`). `Design` lets a BLE order be refunded
 at any time, not only when the item cannot be dispensed. Power loss, lost UART bytes, PWM
 timing and real durations are not modelled.
