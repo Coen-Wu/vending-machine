@@ -22,8 +22,8 @@ One commit for 2.2 and 2.3. Any fix that 2.4 leads to gets its own commit.
 
 One commit with the ticked tasks.
 
-- [ ] 3.1 Run `make -C test` and verify that every test program passes.
-- [ ] 3.2 Run `make -C test xc8` and verify that it passes with only the expected messages.
+- [x] 3.1 Run `make -C test` and verify that every test program passes.
+- [x] 3.2 Run `make -C test xc8` and verify that it passes with only the expected messages.
 
 There is nothing to check on the board, because the firmware does not change.
 
