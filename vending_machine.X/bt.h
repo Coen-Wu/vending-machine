@@ -6,7 +6,6 @@
  *                        name 1..8 letters/digits, pin 4 digits, at most 8 accounts
  *   LOGIN,<name>,<pin>   OK,BAL=<n> | ERR
  *   BUY,<item>           OK,BAL=<n> | ERR | BUSY (machine_is_busy())
- *   ADD,<amount>         OK,BAL=<n> | ERR
  *   BAL                  OK,BAL=<n> | ERR
  *   LOGOUT               OK
  * Phone disconnect (HM-10 "OK+LOST") logs out.

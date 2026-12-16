@@ -148,6 +148,7 @@ static void cmd_buy(const char *args)
     }
 }
 
+/* ADD disabled: free top-up over BLE. Money goes in through coins only.
 static void cmd_add(const char *args)
 {
     unsigned int amount;
@@ -158,13 +159,14 @@ static void cmd_add(const char *args)
         reply("ERR");
     }
 }
+*/
 
 static void run_command(void)
 {
     if (strncmp(line, "REG,", 4) == 0)        cmd_register(&line[4]);
     else if (strncmp(line, "LOGIN,", 6) == 0) cmd_login(&line[6]);
     else if (strncmp(line, "BUY,", 4) == 0)   cmd_buy(&line[4]);
-    else if (strncmp(line, "ADD,", 4) == 0)   cmd_add(&line[4]);
+    /* else if (strncmp(line, "ADD,", 4) == 0)   cmd_add(&line[4]); */
     else if (strcmp(line, "BAL") == 0) {
         if (account_is_logged_in()) reply_balance();
         else reply("ERR");
