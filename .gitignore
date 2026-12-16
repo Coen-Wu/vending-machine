@@ -21,7 +21,8 @@ dist/
 Thumbs.db
 
 # Claude Code 的個人設定
-.claude/
+.claude/*
+!.claude/skills/
 
 # MPLAB 除錯產物
 debug/

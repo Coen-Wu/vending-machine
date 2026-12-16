@@ -1,0 +1,105 @@
+# AGENTS.md
+
+This file provides guidance to AI coding agents when working with code in this repository.
+
+Vending machine firmware for a PIC18F4520 (internal oscillator, 8 MHz), written in C99 for Microchip XC8. Two independent MPLAB X projects:
+
+- `vending_machine.X/`: the actual firmware.
+- `servo_test.X/`: a standalone single-file program for tuning the dispenser gates on hardware. Edit the parameters at the top of its `main.c` (`MODE`, `TEST_SLOT`, pulse widths), reflash, and carry the tuned values over by hand: pulse widths to `vending_machine.X/servo.c`, step times to `servo.h`. They share no code, and they currently differ: `servo_test` still has the older dispense sequence, rear gate widths and step times.
+
+## Build
+
+The projects are normally built and flashed from MPLAB X (XC8 v4.00, PICkit 4). There is no linter.
+
+The committed `nbproject/Makefile-*.mk` files are generated on Windows (`SHELL=cmd.exe`, `C:\` paths), so plain `make` does not work on macOS/Linux. To check that the code compiles from the command line on macOS, run from the repo root:
+
+```bash
+mkdir -p build/cli && (cd build/cli && /Applications/microchip/xc8/v4.00/bin/xc8-cc -mcpu=18F4520 -mdfp=/Applications/microchip/mplabx/v6.20/packs/Microchip/PIC18Fxxxx_DFP/1.6.159/xc8 -std=c99 -O0 -mwarn=-3 -o vending_machine.elf ../../vending_machine.X/*.c)
+```
+
+Swap in `servo_test.X/*.c` (and another output name) for the other project. `-mdfp` is required. Build inside `build/` (gitignored): XC8 drops intermediates in the current directory and `.gitignore` does not cover all of them. Expected messages for `vending_machine`: `tmr1_load` duplicated (advisory 1510), and "never called" (520) for `account_count` and `account_name`. The MPLAB project also reserves `0x7DC0`-`0x7FFF` and programs only `0`-`0x7DBF`, because PICkit 4 skipped constants placed at the top of flash; keep those two settings together.
+
+A new `.c` file must also be added to the MPLAB project (`nbproject/configurations.xml`, which MPLAB X uses to regenerate the makefiles); the command above globs, so it won't reveal a missing entry.
+
+## Tests
+
+Unit tests in `test/` use Unity (ThrowTheSwitch). They compile the firmware modules with the computer's own C compiler and run there, without XC8 or the board:
+
+```bash
+make -C test                # all tests
+make -C test test_button    # one test program
+```
+
+- `test/fake/xc.h` replaces `<xc.h>`: registers are plain variables and nothing happens by itself, so tests set pins and call the `*_isr()` functions directly. Add registers there when a module needs a new one.
+- `advance_ms()` in `test/clock.h` moves time by calling `timer0_isr()`, so modules run against the real `millis()`.
+- `test/unity/` is an unmodified copy of Unity v2.7.0; do not edit it.
+- The fake `xc.h` models the data EEPROM (`fake_eeprom[]`); every other register is a plain variable.
+- Module statics persist within a test program; `setUp()`, which Unity runs before every test, must bring the module back to a known state.
+- To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
+- Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
+
+Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
+
+### Test first
+
+For any new behaviour or bug fix in firmware logic:
+
+1. Write a test in `test/` for the wanted behaviour, run it, and check that it fails for the expected reason. For a bug, the test must reproduce the bug.
+2. Write the smallest change that makes it pass.
+3. Clean up with `make -C test` passing, then run the XC8 compile check above.
+
+If a change deliberately alters tested behaviour, update the test first. Never weaken or delete a test just to make it pass. Logic that a test cannot call, such as code in `main.c` or `isr.c`, must first be moved somewhere it can, without changing what it does.
+
+Exempt: things only the board can show (timing, interrupt races, wiring, gate tuning values) and `servo_test.X/`. Say what to check on the board instead.
+
+## Architecture
+
+`main.c` only sets up the hardware and then calls `machine_step()` forever. `machine.c` holds the logic: a non-blocking four-state machine (`ST_IDLE`, `ST_CASH`, `ST_ACCOUNT`, `ST_SEND`), where one `machine_step()` is one pass of the main loop. `machine_init()` must come after `interrupts_enable()`, because it calls `millis()`. Each peripheral module exposes an init function plus polled functions that `machine.c` calls; modules never call back into `machine.c`, except that `bt.c` uses `machine_is_busy()` to answer `BUSY` while dispensing. There is no cancel or refund. `README.md` has a Mermaid diagram of the transitions; update it when they change.
+
+Behaviour that spans modules:
+
+- Cash `credit` lives in `machine.c` RAM and survives a timeout back to IDLE. Logging in, from IDLE or CASH, moves it into the account. Each coin is worth $10.
+- Each slot has a front gate (motors 0-3, CLOSED at rest) and a rear gate (motors 4-7, OPEN at rest). `servo_dispense(slot)` runs front OPEN, front CLOSED, rear CLOSED, rear OPEN. `servo_set()` takes a motor number, not a slot.
+- At power-on `servo_update()` starts one motor every `SERVO_START_MS` to limit the current. Until all eight run (about 4 s), `servo_busy()` is 1 and `servo_dispense()` refuses, but `servo_is_busy()` is 0.
+- Payment is deducted before `servo_dispense()`; stock is decremented when dispensing finishes. A phone `BUY` is already paid for when `bt_buy_event()` reports it, so `machine.c` must dispense it or refund it.
+- During `ST_SEND` the loop only runs `servo_update()` and `bt_task()`: phone commands are still answered, but coins, buttons and Bluetooth events wait until it ends. Because `sensor_coin_take()` also re-arms INT0 after its 100 ms lockout, a second coin inserted while dispensing is lost.
+- Event functions (`read_button`, `sensor_coin_take`, `bt_*_event`) report each event once and consume it. The loop deliberately calls some of them just to discard stale events.
+- Temporary messages go through `show_temp()`, which returns to `draw_screen()` on a timer. Call it after `enter()`, since `enter()` clears the active message and redraws.
+
+### Interrupts and timing
+
+`isr.c` holds the only ISRs (IPEN=1, two priorities) and dispatches to `*_isr()` functions in the modules:
+
+- High: Timer1 (servo PWM, timing critical) and INT0 (coin; INT0 is always high priority on PIC18).
+- Low: Timer0 (1 ms tick behind `millis()`) and UART RX.
+
+Constraints that follow from this:
+
+- `millis()` masks only low-priority interrupts and unconditionally re-enables them. Never call it from a high-priority ISR (it can read a half-updated tick) or before `interrupts_enable()`. `servo_set()` and `sensor_coin_take()` do the same with GIEH.
+- Keep high-priority ISRs very short; any delay there, or long GIEH-off sections in the main loop, shows up as servo jitter.
+- Time everything in the main loop with `millis()` and unsigned subtraction (`now - t0 >= X`), not `__delay_ms()`. Short LCD writes are the exception.
+- Servo PWM splits the 20 ms period into eight 2.5 ms slots, one servo each, at 0.5 us per Timer1 tick. The widest pulse (2400 us) leaves only 100 us before the next slot, so `servo_isr()` has little room to grow.
+
+### Pins
+
+| Pins | Use |
+|---|---|
+| RB0 | Coin IR sensor, INT0, active low |
+| RB1 | Reserved for a future drop sensor (INT1, not enabled) |
+| RB2-RB5, RA4 | Item buttons 1-4, confirm (5); 3-pin button modules, active high |
+| RC0-RC3 | Front gate servos for slots 1-4 |
+| RA0-RA3 | Rear gate servos for slots 1-4 |
+| RC6/RC7 | HM-10 Bluetooth, EUSART 9600 8N1 |
+| RD0-RD3, RD4, RD5 | LCD 1602 D4-D7, RS, E (RW tied to GND, write only) |
+
+Ports are shared between modules, so each init must change only its own `TRIS`/`LAT` bits.
+
+Config bits and `board_init()` in `config.h` are compiled only where `CONFIG_DEFINE_BITS` is defined before the include, which must be `main.c` alone.
+
+## Status and conventions
+
+- Commit titles follow Conventional Commits without a scope, at most 50 characters including the type: `fix: keep selection when a tick lands mid-pass`, not `fix(machine): ...`. Put details in the body.
+- `bt.c` and `account.c` are owned by a teammate (林勁博); their headers document the phone commands and the interface.
+- Each changed EEPROM byte blocks the main loop for about 4 ms, so use the `account.h` functions from the main loop only. Changing `EE_INIT_MARK` wipes every account.
+- Comments are in Traditional Chinese (English in `bt.c` and `account.c`), and each module's `.c`/`.h` header comment documents its wiring and design reasons; keep them in sync with the code. LCD text is English ASCII, at most 16 characters per line (`char[17]` buffers for `sprintf`).
+- Item numbers are 1-4 in `machine.c` selection (`sel`, 0 = none) and buttons, but servo slots and the `price`/`stock` arrays are 0-3.
