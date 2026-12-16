@@ -1128,6 +1128,66 @@ static void admin_menu_closes_after_60_s(void)
     ASSERT_SCREEN("Insert coin", "or BT login");
 }
 
+/* ---- 管理者模式：客人投幣或登入 ---- */
+
+static void coin_in_the_admin_menu_becomes_credit(void)
+{
+    open_admin();
+    insert_coin();
+    ASSERT_ADMIN_MENU();
+    press(4);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void coin_restarts_the_admin_idle_time(void)
+{
+    open_admin();
+    run_ms(ADMIN_TIMEOUT_MS / 2);
+    insert_coin();
+    run_ms(ADMIN_TIMEOUT_MS - 1);
+    ASSERT_ADMIN_MENU();
+    run_ms(1);
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void login_in_the_admin_menu_opens_the_account(void)
+{
+    open_admin();
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Saved $10");
+    TEST_ASSERT_EQUAL(10, balance);
+    wait_notice();
+    ASSERT_SCREEN("Account $10", "Select item");
+}
+
+static void credit_that_does_not_fit_stays_from_admin(void)
+{
+    balance = ACC_BAL_MAX - 9;
+    open_admin();
+    insert_coin();
+    login();
+    ASSERT_SCREEN("Login OK", "Account full");
+    TEST_ASSERT_EQUAL(ACC_BAL_MAX - 9, balance);
+    logout();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
+static void login_already_gone_keeps_the_admin_menu(void)
+{
+    open_admin();
+    insert_coin();
+    phone_logs_in();
+    phone_logs_out();
+    run_ms(1);
+    ASSERT_ADMIN_MENU();
+    press(4);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1199,5 +1259,10 @@ int main(void)
     RUN_TEST(pattern_started_before_a_coin_does_not_continue_after_it);
     RUN_TEST(admin_exit_button_keeps_credit);
     RUN_TEST(admin_menu_closes_after_60_s);
+    RUN_TEST(coin_in_the_admin_menu_becomes_credit);
+    RUN_TEST(coin_restarts_the_admin_idle_time);
+    RUN_TEST(login_in_the_admin_menu_opens_the_account);
+    RUN_TEST(credit_that_does_not_fit_stays_from_admin);
+    RUN_TEST(login_already_gone_keeps_the_admin_menu);
     return UNITY_END();
 }

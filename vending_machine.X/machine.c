@@ -360,6 +360,10 @@ void machine_step(void)
         break;
 
     case ST_ADMIN:
+        if (bt_login_event() && account_is_logged_in()) {
+            login_with_credit();        /* 客人優先：離開管理者模式 */
+            break;
+        }
         if (btn != 0) {
             last_action = now;
             admin_button(btn);
