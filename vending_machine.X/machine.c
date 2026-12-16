@@ -215,11 +215,10 @@ static unsigned char handle_bt_purchase(void)
 
 /*
  * 看遮斷器的手勢，完成「長、長、短」時回傳 1。一下的長短等放開才知道。
- * ready = 正在顯示待機畫面；不是的話從頭來，之前開始的那一下也不算。
+ * blocked = 光束有沒有被擋，ready = 正在顯示待機畫面；不是的話從頭來，之前開始的那一下也不算。
  */
-static unsigned char admin_pattern(unsigned char ready, unsigned long now)
+static unsigned char admin_pattern(unsigned char blocked, unsigned char ready, unsigned long now)
 {
-    unsigned char blocked = sensor_beam_blocked();
     unsigned long len = now - beam_t0;          /* 目前這一下或空檔已經多久 */
 
     if (!ready) {
@@ -297,7 +296,7 @@ void machine_init(void)
 void machine_step(void)
 {
     unsigned long now;
-    unsigned char coins, btn, pattern;
+    unsigned char coins, btn, blocked, pattern;
 
     servo_update();
     bt_task();
@@ -325,7 +324,8 @@ void machine_step(void)
     if (coins) credit_coins(coins, now);
     btn = read_button();
     if (msg_active) btn = 0;     /* 顯示訊息時不理會按鈕 */
-    pattern = admin_pattern(state == ST_IDLE && !msg_active, now);
+    blocked = sensor_beam_blocked();
+    pattern = admin_pattern(blocked, state == ST_IDLE && !msg_active, now);
 
     /* 登入事件只表示「有新的登入」，現在是不是還登入要問 account：手機可能在出貨中登入又斷線 */
     switch (state) {

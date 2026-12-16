@@ -11,7 +11,7 @@ One commit. From here until group 3 the model describes the firmware this change
 
 Two commits: one for 2.1, one for 2.2 and 2.3.
 
-- [ ] 2.1 Read the beam once per pass in `machine_step()` and pass the value to `admin_pattern()`. Verify that `make -C test` passes without changing a test.
+- [x] 2.1 Read the beam once per pass in `machine_step()` and pass the value to `admin_pattern()`. Verify that `make -C test` passes without changing a test.
 - [ ] 2.2 In `test/test_machine.c`, add helpers that wait for `GO!`, react after a given time, and wait until the game has ended. Use the last one in existing tests that expect the main screen after a purchase. Add tests for the start after cash, account and phone purchases, the wait of 1.5 to 3.5 s, too early (also with the hand already in the beam), the limit of 2 s, time and record on the screen, every way a customer ends or cancels the game, and the admin pattern during the game. Verify that the new tests fail because no game starts.
 - [ ] 2.3 Add the game phases, the record and the results to `machine.c`, with the times as constants in `machine.h`. A record shows `New record!` for now. Verify that `make -C test` passes.
 
