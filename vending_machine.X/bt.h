@@ -9,6 +9,8 @@
  *   BAL                  OK,BAL=<n> | ERR
  *   LOGOUT               OK
  * Phone disconnect (HM-10 "OK+LOST") logs out.
+ * After a BUY is charged, no further input is handled until bt_buy_event() has taken it, so
+ * the buyer is still logged in when main dispenses or refunds it.
  *
  * Requires from main.c: unsigned char machine_is_busy(void);
  */

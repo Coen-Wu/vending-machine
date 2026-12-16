@@ -2,7 +2,9 @@
  * bt.c - HM-10 command parser
  *
  * RC6 (pin 25) -> HM-10 RXD, RC7 (pin 26) <- HM-10 TXD. Fosc = 8 MHz.
- * RX: ISR -> rx ring -> bt_task() assembles lines and runs commands.
+ * RX: ISR -> rx ring -> bt_task() assembles lines and runs commands. Input waits in the ring
+ *     while a charged BUY has not been taken by bt_buy_event(), so no second BUY, logout or
+ *     login is handled before main has dispensed or refunded it.
  * TX: replies queued in tx ring, bt_task() sends one byte whenever TXIF is set.
  */
 #include "config.h"
@@ -265,7 +267,7 @@ void bt_task(void)
 {
     unsigned char c;
 
-    while (rx_tail != rx_head) {
+    while (rx_tail != rx_head && !buy_event) {
         c = rx_ring[rx_tail];
         rx_tail = (rx_tail + 1) & (RX_SIZE - 1);
         handle_rx_byte(c);

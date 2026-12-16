@@ -157,6 +157,57 @@ static void buy_while_dispensing_is_answered_busy(void)
     TEST_ASSERT_EQUAL(0, bt_buy_event());
 }
 
+/* ---- 購買還沒被狀態機拿走之前，後面的指令要等 ---- */
+
+static void second_buy_waits_and_is_answered_busy(void)
+{
+    command("REG,AMY,1234\n");
+    deposit(20);
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=10\r\n", command("BUY,1\nBUY,1\n"));
+    TEST_ASSERT_EQUAL(10, account_balance());
+
+    TEST_ASSERT_EQUAL(1, bt_buy_event());
+    busy = 1;                                   /* 狀態機拿走購買，開始出貨 */
+    bt_task();
+    TEST_ASSERT_EQUAL_STRING("BUSY\r\n", replies());
+    TEST_ASSERT_EQUAL(10, account_balance());
+    TEST_ASSERT_EQUAL(0, bt_buy_event());
+}
+
+static void logout_behind_a_buy_waits(void)
+{
+    command("REG,AMY,1234\n");
+    deposit(10);
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", command("BUY,1\nLOGOUT\n"));
+    TEST_ASSERT_TRUE(account_is_logged_in());   /* 要退款的話還退得回去 */
+
+    TEST_ASSERT_EQUAL(1, bt_buy_event());
+    deposit(10);                                /* 狀態機退款 */
+    bt_task();
+    TEST_ASSERT_EQUAL_STRING("OK\r\n", replies());
+    TEST_ASSERT_FALSE(account_is_logged_in());
+    command("LOGIN,AMY,1234\n");
+    TEST_ASSERT_EQUAL(10, account_balance());
+}
+
+static void login_behind_a_buy_waits(void)
+{
+    command("REG,BOB,5678\n");
+    command("REG,AMY,1234\n");
+    deposit(10);
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", command("BUY,1\nLOGIN,BOB,5678\n"));
+    TEST_ASSERT_EQUAL_STRING("AMY", account_name());
+
+    TEST_ASSERT_EQUAL(1, bt_buy_event());
+    deposit(10);                                /* 狀態機退款給買的人 */
+    bt_task();
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", replies());
+    TEST_ASSERT_EQUAL_STRING("BOB", account_name());
+    TEST_ASSERT_EQUAL(0, account_balance());
+    command("LOGIN,AMY,1234\n");
+    TEST_ASSERT_EQUAL(10, account_balance());
+}
+
 /* ---- 查餘額、登出、斷線 ---- */
 
 static void bal_answers_the_balance(void)
@@ -203,6 +254,9 @@ int main(void)
     RUN_TEST(buy_without_login_is_refused);
     RUN_TEST(buy_of_an_unknown_item_is_refused);
     RUN_TEST(buy_while_dispensing_is_answered_busy);
+    RUN_TEST(second_buy_waits_and_is_answered_busy);
+    RUN_TEST(logout_behind_a_buy_waits);
+    RUN_TEST(login_behind_a_buy_waits);
     RUN_TEST(bal_answers_the_balance);
     RUN_TEST(bal_without_login_is_refused);
     RUN_TEST(logout_logs_out);
