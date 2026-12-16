@@ -28,7 +28,7 @@
 
 /* 每顆馬達的 CLOSED／OPEN 脈寬（us），可個別微調，數字跟 servo_test 一樣
  * 馬達 0~3 = 前擋門（下面），4~7 = 後擋門（上面） */
-static const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400, 2000, 2000, 2000, 2000};
+static const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400, 1500, 1500, 2000, 2000};
 static const unsigned int SERVO_OPEN_US[8]   = {1000, 1000, 1000, 1000,  500,  500,  500,  500};
 
 typedef enum { DS_IDLE, DS_OPEN, DS_CLOSE, DS_REAR, DS_RELEASE } disp_state_t;
