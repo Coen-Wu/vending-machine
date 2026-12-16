@@ -52,11 +52,26 @@ unsigned char bt_logout_event(void)
     return e;
 }
 
-void bt_task(void) {}
+static unsigned char buy_pending, balance_pending;
+static unsigned int bt_task_runs;
+static char sent[32];                   /* 最後一次傳給手機的文字 */
 
-unsigned char bt_buy_event(void) { return 0; }
-unsigned char bt_balance_event(void) { return 0; }
-void bt_send(const char *s) { (void)s; }
+void bt_task(void) { bt_task_runs++; }
+void bt_send(const char *s) { snprintf(sent, sizeof sent, "%s", s); }
+
+unsigned char bt_buy_event(void)
+{
+    unsigned char e = buy_pending;
+    buy_pending = 0;
+    return e;
+}
+
+unsigned char bt_balance_event(void)
+{
+    unsigned char e = balance_pending;
+    balance_pending = 0;
+    return e;
+}
 
 /* ---- 假的帳戶：餘額放 RAM，並記錄登出幾次 ---- */
 static unsigned int balance, logout_count;
@@ -191,7 +206,9 @@ void setUp(void)
     sensor_init();
 
     login_pending = logout_pending = tick_mid_pass = 0;
+    buy_pending = balance_pending = 0;
     balance = logout_count = 0;
+    sent[0] = '\0';
     machine_init();
 }
 
@@ -589,6 +606,112 @@ static void repeated_login_does_not_log_in_again_after_logout(void)
     ASSERT_SCREEN("Insert coin", "or BT login");
 }
 
+/* ---- 手機購買 ---- */
+
+/* 手機送出 BUY：bt.c 先扣款，再通知狀態機出貨 */
+static void phone_buy(unsigned char item, unsigned int price)
+{
+    balance -= price;
+    buy_pending = item;
+    balance_pending = 1;
+    run_ms(1);
+}
+
+static void phone_purchase_is_dispensed_without_paying_again(void)
+{
+    balance = 50;
+    login();
+    wait_notice();
+    phone_buy(3, 20);
+    ASSERT_SCREEN("Dispensing...", "Please wait");
+    TEST_ASSERT_EQUAL_HEX8(1u << 2, busy_slots());
+    finish_dispensing();
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    wait_notice();
+    ASSERT_SCREEN("Account $30", "Select item");
+    TEST_ASSERT_EQUAL_STRING("", sent);             /* 沒有退款 */
+}
+
+static void sold_out_phone_purchase_is_refunded(void)
+{
+    unsigned char i;
+    balance = 100;
+    login();
+    wait_notice();
+    for (i = 0; i < 5; i++) {
+        phone_buy(1, 10);
+        finish_dispensing();
+        wait_notice();
+    }
+    phone_buy(1, 10);
+    ASSERT_SCREEN("Sold out", "Refunded");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    TEST_ASSERT_EQUAL(50, balance);
+    TEST_ASSERT_EQUAL_STRING("REFUND,BAL=50\r\n", sent);
+    wait_error();
+    ASSERT_SCREEN("Account $50", "Select item");
+    TEST_ASSERT_EQUAL(0, logout_count);
+}
+
+static void phone_purchase_restarts_the_idle_time(void)
+{
+    balance = 50;
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    phone_buy(1, 10);
+    finish_dispensing();
+    run_ms(1);                          /* 餘額通知等到出貨完成後才處理 */
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void balance_change_redraws_and_restarts_the_idle_time(void)
+{
+    login();
+    run_ms(IDLE_TIMEOUT_MS - 1000);
+    balance = 70;
+    balance_pending = 1;
+    run_ms(1);
+    ASSERT_SCREEN("Account $70", "Select item");
+    run_ms(IDLE_TIMEOUT_MS - 1);
+    TEST_ASSERT_EQUAL(0, logout_count);
+    run_ms(1);
+    TEST_ASSERT_EQUAL(1, logout_count);
+}
+
+static void phone_commands_are_read_while_dispensing(void)
+{
+    unsigned int before;
+    insert_coin();
+    buy(1);
+    before = bt_task_runs;
+    run_ms(10);
+    TEST_ASSERT_EQUAL(before + 10, bt_task_runs);
+}
+
+/* ---- 開機時馬達還沒全部啟動 ---- */
+
+static void purchases_during_start_up_take_no_money(void)
+{
+    insert_coin();
+    servo_init();                                   /* 馬達重新開始逐顆啟動 */
+    buy(1);
+    ASSERT_SCREEN("Busy", "Try again");
+    wait_error();
+    ASSERT_SCREEN("Cash $10", "Select item");
+
+    login();
+    wait_notice();
+    TEST_ASSERT_EQUAL(10, balance);
+    servo_init();
+    phone_buy(1, 10);
+    ASSERT_SCREEN("Busy", "Refunded");
+    TEST_ASSERT_EQUAL(10, balance);
+    TEST_ASSERT_EQUAL_STRING("REFUND,BAL=10\r\n", sent);
+}
+
 /* ---- 出貨中：硬幣、按鈕、藍牙事件都等出貨完成才處理 ---- */
 
 static void busy_only_while_dispensing(void)
@@ -699,6 +822,12 @@ int main(void)
     RUN_TEST(account_selection_clears_after_timeout);
     RUN_TEST(logout_before_login_is_discarded);
     RUN_TEST(repeated_login_does_not_log_in_again_after_logout);
+    RUN_TEST(phone_purchase_is_dispensed_without_paying_again);
+    RUN_TEST(sold_out_phone_purchase_is_refunded);
+    RUN_TEST(phone_purchase_restarts_the_idle_time);
+    RUN_TEST(balance_change_redraws_and_restarts_the_idle_time);
+    RUN_TEST(phone_commands_are_read_while_dispensing);
+    RUN_TEST(purchases_during_start_up_take_no_money);
     RUN_TEST(busy_only_while_dispensing);
     RUN_TEST(buttons_while_dispensing_do_not_buy_again);
     RUN_TEST(only_first_coin_counts_while_dispensing);
