@@ -29,25 +29,17 @@ tlc() {
 level() { tlc "$1" "$2" "$3" "$4" "SYMMETRY Symmetry
 CONSTRAINT Bounded
 $5"; }
-# firmware <case> <expect> <fixes> <BalMax> <checks>    safety: 2 coins, 4 commands
-firmware() { tlc "$1" "$2" Firmware "$4" "    MaxQueue = 3
+# firmware <case> <expect> <BalMax> <checks>    safety: 2 coins, 4 commands
+firmware() { tlc "$1" "$2" Firmware "$3" "    MaxQueue = 3
     MaxCoins = 2
     MaxCmds = 4
-    Fixes = {$3}
 SYMMETRY Symmetry
-$5"; }
-# progress <case> <expect> <fixes>    liveness: 1 coin, 3 commands, no symmetry (unsound here)
+$4"; }
+# progress <case> <expect>    liveness: 1 coin, 3 commands, no symmetry (unsound here)
 progress() { tlc "$1" "$2" Firmware 9 "    MaxQueue = 3
     MaxCoins = 1
     MaxCmds = 3
-    Fixes = {$3}
 PROPERTY DesignProgress"; }
-
-ALL='"coins","result","session","buy"'
-SAFE="INVARIANTS DesignTypeOK DesignNeverEmpty MotorOnlyRunsInSend
-PROPERTY DesignDiagram"
-REFINE="PROPERTY ImplementsDesign"
-SESSION="INVARIANTS NewLoginSurvives SessionMatchesState"
 
 # Level 1, and level 2 => level 1.  BalMax 2 makes the account limit reachable.
 for cap in 9 2; do
@@ -55,21 +47,10 @@ level ledger-cap$cap pass Ledger $cap "INVARIANTS TypeOK Conserved"
 level design-cap$cap pass Design $cap "INVARIANTS TypeOK NeverDispenseEmptySlot MoneyConserved
 PROPERTIES FollowsDiagram ImplementsLedger"
 done
-# Level 3 => level 2, with all fixes
+# Level 3 => level 2
 for cap in 9 2; do
-firmware fixed-cap$cap pass "$ALL" $cap "$SAFE ImplementsDesign
-$SESSION MotorOnlyRunsInSend"
+firmware firmware-cap$cap pass $cap "INVARIANTS DesignTypeOK DesignNeverEmpty MotorOnlyRunsInSend SessionMatchesState
+PROPERTIES DesignDiagram ImplementsDesign"
 done
-progress fixed-progress pass "$ALL"
-# Level 3 as written: the basics hold, the refinement does not
-firmware asis-basic    pass "" 9 "$SAFE"
-progress asis-progress pass ""
-firmware asis-refine   fail "" 9 "$REFINE"
-firmware asis-login    fail "" 9 "INVARIANT NewLoginSurvives"
-firmware asis-session  fail "" 9 "INVARIANT SessionMatchesState"
-# Leave one fix out: shows each is needed
-firmware without-coins   fail '"result","session","buy"' 9 "$REFINE"
-firmware without-result  fail '"coins","session","buy"' 2 "$REFINE"
-firmware without-session fail '"coins","result","buy"' 9 "$REFINE"
-firmware without-buy     fail '"coins","result","session"' 9 "$REFINE"
+progress firmware-progress pass
 exit $bad

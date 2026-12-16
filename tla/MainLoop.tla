@@ -12,90 +12,84 @@ GoTo(label) == pc' = label
 Enter(s)    == state' = s /\ sel' = 0
 
 LoopStart ==
-    /\ pc = "Loop" /\ GoTo("BtTask")
+    /\ pc \in {"Loop", "Sent"} /\ GoTo("BtTask")
     /\ btn' = 0 /\ gotCoin' = FALSE     \* dead here; keeps the state space small
     /\ UNCHANGED <<mainVars, coins, accountVars, eventVars, phoneVars, coinVars, servoVars>>
 
 SendMode ==                             \* if (state == ST_SEND) ... continue;
     /\ pc = "Send"
     /\ IF state # "SEND" THEN GoTo("Take") /\ UNCHANGED <<state, sel, stock>>
-       ELSE /\ GoTo("Loop")
+       ELSE /\ GoTo(IF servoBusy THEN "Loop" ELSE "Sent")
             /\ IF servoBusy THEN UNCHANGED <<state, sel, stock>>
                ELSE /\ stock' = [stock EXCEPT ![slot] = IF @ > 0 THEN @ - 1 ELSE 0]
                     /\ Enter(IF sendFrom = "ACCOUNT" THEN "ACCOUNT"
                              ELSE IF credit > 0 THEN "CASH" ELSE "IDLE")
-    /\ UNCHANGED <<sendFrom, credit, slot, sold, newSessionKilled, iterVars, accountVars,
+    /\ UNCHANGED <<sendFrom, credit, slot, sold, iterVars, accountVars,
                    eventVars, phoneVars, coinVars, servoVars>>
 
 ReadInputs ==                           \* sensor_coin_take(), read_button()
     /\ pc = "Take" /\ GoTo("CoinsFirst")
     /\ TakeCoins
     /\ btn' \in {0, OkButton} \cup Items
-    /\ logoutEv' = (logoutEv /\ state = "ACCOUNT")
-    /\ UNCHANGED <<mainVars, accountVars, loginEv, buyEv, buyer, phoneVars, servoVars>>
+    /\ UNCHANGED <<mainVars, accountVars, eventVars, phoneVars, servoVars>>
 
-CoinsFirst ==                           \* only does something with Fix("coins")
+CoinsFirst ==                           \* coins go to the account only in ACCOUNT
     /\ pc = "CoinsFirst" /\ GoTo("Switch")
-    /\ IF Fix("coins") /\ coins > 0
-       THEN /\ coins' = 0
-            /\ IF CanAdd(coins) THEN Add(coins) /\ UNCHANGED credit
-               ELSE credit' = credit + coins /\ UNCHANGED bal
-       ELSE UNCHANGED <<coins, bal, credit>>
-    /\ UNCHANGED <<state, sendFrom, sel, slot, stock, sold, newSessionKilled, gotCoin, btn,
+    /\ coins' = 0
+    /\ IF coins = 0 THEN UNCHANGED <<bal, credit>>
+       ELSE IF state = "ACCOUNT" /\ CanAdd(coins) THEN Add(coins) /\ UNCHANGED credit
+       ELSE credit' = credit + coins /\ UNCHANGED bal
+    /\ UNCHANGED <<state, sendFrom, sel, slot, stock, sold, gotCoin, btn,
                    cur, eventVars, phoneVars, coinVars, servoVars>>
 
 \* ---- case ST_IDLE / ST_CASH ----
-AcceptLogin ==                          \* coins is dropped: it is a local variable
-    /\ GoTo("Loop") /\ Enter("ACCOUNT") /\ coins' = 0
-    /\ IF CanAdd(credit) THEN Add(credit) /\ credit' = 0
-       ELSE credit' = (IF Fix("result") THEN credit ELSE 0) /\ UNCHANGED bal
+AcceptLogin ==                          \* login_with_credit()
+    /\ GoTo("Loop") /\ Enter("ACCOUNT")
+    /\ IF CanAdd(credit) THEN Add(credit) /\ credit' = 0 ELSE UNCHANGED <<bal, credit>>
 
 SwitchIdleCash ==
     /\ pc = "Switch" /\ state \in {"IDLE", "CASH"}
     /\ loginEv' = FALSE
-    /\ IF loginEv /\ (Fix("session") => LoggedIn) THEN AcceptLogin
-       ELSE /\ credit' = credit + coins /\ coins' = 0 /\ UNCHANGED bal
+    /\ IF loginEv /\ LoggedIn THEN AcceptLogin
+       ELSE /\ UNCHANGED <<bal, credit>>
             /\ IF state = "CASH" THEN GoTo("Button") /\ UNCHANGED <<state, sel>>
                ELSE /\ GoTo("Loop")
                     /\ IF gotCoin \/ (btn # 0 /\ credit > 0) THEN Enter("CASH")
                        ELSE UNCHANGED <<state, sel>>
-    /\ UNCHANGED <<sendFrom, slot, stock, sold, newSessionKilled, gotCoin, btn, cur,
-                   logoutEv, buyEv, buyer, phoneVars, coinVars, servoVars>>
+    /\ UNCHANGED <<sendFrom, slot, stock, sold, coins, gotCoin, btn, cur,
+                   buyEv, buyer, phoneVars, coinVars, servoVars>>
 
 \* ---- case ST_ACCOUNT ----
 DispensePurchase ==
     /\ GoTo("Loop") /\ sendFrom' = "ACCOUNT" /\ Enter("SEND")
     /\ sold' = sold + Price[buyEv] /\ slot' = buyEv /\ ServoDispense
-    /\ coins' = 0
     /\ UNCHANGED <<bal, credit>>
 
-RefundPurchase ==                       \* to whoever is logged in now
+\* A login in account mode clears the selection.
+NewSelection == IF loginEv THEN 0 ELSE sel
+
+RefundPurchase ==                       \* to the buyer: bt_task() has handled nothing since
     /\ GoTo("AccountRest")
     /\ IF CanAdd(Price[buyEv]) THEN Add(Price[buyEv]) /\ UNCHANGED credit
-       ELSE /\ credit' = credit + (IF Fix("result") THEN Price[buyEv] ELSE 0)
-            /\ UNCHANGED bal
-    /\ UNCHANGED <<state, sendFrom, sel, slot, sold, coins, servoVars>>
+       ELSE credit' = credit + Price[buyEv] /\ UNCHANGED bal
+    /\ sel' = NewSelection
+    /\ UNCHANGED <<state, sendFrom, slot, sold, servoVars>>
 
 SwitchAccount ==                        \* handle_bt_purchase()
     /\ pc = "Switch" /\ state = "ACCOUNT"
     /\ loginEv' = FALSE /\ buyEv' = 0 /\ buyer' = None
     /\ IF buyEv = 0
-       THEN /\ GoTo("AccountRest")
-            /\ UNCHANGED <<state, sendFrom, sel, slot, sold, coins, servoVars, bal, credit>>
+       THEN /\ GoTo("AccountRest") /\ sel' = NewSelection
+            /\ UNCHANGED <<state, sendFrom, slot, sold, servoVars, bal, credit>>
        ELSE IF stock[buyEv] > 0 /\ ServoReady THEN DispensePurchase ELSE RefundPurchase
-    /\ UNCHANGED <<stock, newSessionKilled, gotCoin, btn, cur, logoutEv, phoneVars, coinVars>>
-
-SessionOver == IF Fix("session") THEN ~LoggedIn ELSE logoutEv
+    /\ UNCHANGED <<stock, iterVars, cur, phoneVars, coinVars>>
 
 AccountRest ==
-    /\ pc = "AccountRest" /\ logoutEv' = FALSE /\ coins' = 0
+    /\ pc = "AccountRest"
     /\ \/ /\ GoTo("Loop") /\ Enter("IDLE") /\ cur' = None       \* logout or 2 min timeout
-          /\ newSessionKilled' = (newSessionKilled \/ (SessionOver /\ LoggedIn))
-          /\ UNCHANGED bal
-       \/ /\ ~SessionOver /\ GoTo("Button")
-          /\ IF CanAdd(coins) THEN Add(coins) ELSE UNCHANGED bal
-          /\ UNCHANGED <<state, sel, cur, newSessionKilled>>
-    /\ UNCHANGED <<sendFrom, credit, slot, stock, sold, gotCoin, btn, loginEv, buyEv, buyer,
+       \/ /\ LoggedIn /\ GoTo("Button")
+          /\ UNCHANGED <<state, sel, cur>>
+    /\ UNCHANGED <<sendFrom, credit, slot, stock, sold, iterVars, bal, eventVars,
                    phoneVars, coinVars, servoVars>>
 
 \* ---- shared by CASH and ACCOUNT ----
@@ -112,14 +106,14 @@ HandleButton ==
     /\ IF btn = OkButton /\ sel # 0 THEN TryBuy
        ELSE /\ sel' = (IF btn \in Items THEN btn ELSE sel)
             /\ UNCHANGED <<state, sendFrom, credit, slot, sold, bal, servoVars>>
-    /\ UNCHANGED <<stock, newSessionKilled, iterVars, cur, eventVars, phoneVars, coinVars>>
+    /\ UNCHANGED <<stock, iterVars, cur, eventVars, phoneVars, coinVars>>
 
 Timeouts ==                             \* 10 s selection, 2 min CASH idle
     /\ pc = "Timeouts" /\ GoTo("Loop")
     /\ \/ UNCHANGED <<state, sel>>
        \/ state \in {"CASH", "ACCOUNT"} /\ sel' = 0 /\ UNCHANGED state
        \/ state = "CASH" /\ Enter("IDLE")
-    /\ UNCHANGED <<sendFrom, credit, slot, stock, sold, newSessionKilled, iterVars,
+    /\ UNCHANGED <<sendFrom, credit, slot, stock, sold, iterVars,
                    accountVars, eventVars, phoneVars, coinVars, servoVars>>
 
 MainStep == \/ LoopStart \/ BtTask \/ SendMode \/ ReadInputs \/ CoinsFirst

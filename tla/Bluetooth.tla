@@ -1,5 +1,6 @@
 ----------------------------- MODULE Bluetooth -----------------------------
-(* bt.c: lines arrive at any time; bt_task() runs every complete line.     *)
+(* bt.c: lines arrive at any time; bt_task() runs the complete lines, but  *)
+(* none while a BUY waits for machine.c.                                   *)
 (* REG behaves like LOGIN and "OK+LOST" like LOGOUT.                       *)
 EXTENDS Account
 
@@ -12,18 +13,17 @@ LineArrives ==
     /\ cmdsIn' = cmdsIn + 1
     /\ UNCHANGED <<pc, mainVars, iterVars, accountVars, eventVars, coinVars, servoVars>>
 
-CmdLogin(a) == cur' = a /\ loginEv' = TRUE /\ UNCHANGED <<bal, logoutEv, buyEv, buyer>>
+CmdLogin(a) == cur' = a /\ loginEv' = TRUE /\ UNCHANGED <<bal, buyEv, buyer>>
 
 CmdLogout ==
-    IF LoggedIn THEN cur' = None /\ logoutEv' = TRUE /\ UNCHANGED <<bal, loginEv, buyEv, buyer>>
-    ELSE UNCHANGED <<accountVars, eventVars>>
+    cur' = None /\ UNCHANGED <<bal, eventVars>>
 
 CmdBuy(i) ==
     IF LoggedIn /\ state # "SEND" /\ Balance >= Price[i]
-    THEN Deduct(Price[i]) /\ buyEv' = i /\ buyer' = cur /\ UNCHANGED <<cur, loginEv, logoutEv>>
+    THEN Deduct(Price[i]) /\ buyEv' = i /\ buyer' = cur /\ UNCHANGED <<cur, loginEv>>
     ELSE UNCHANGED <<accountVars, eventVars>>
 
-MoreInput == rx # <<>> /\ ~(Fix("buy") /\ buyEv # 0)
+MoreInput == rx # <<>> /\ buyEv = 0
 
 BtTask ==
     /\ pc = "BtTask"

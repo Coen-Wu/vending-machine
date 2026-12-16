@@ -4,8 +4,8 @@
 
 One commit. From here until group 4 the model describes the firmware this change is heading for.
 
-- [ ] 1.1 Change `tla/` as listed in `design.md`: coins by mode in `Design.tla`, the four corrections made unconditional in the firmware modules, and `Fixes`, `logoutEv`, `newSessionKilled` and `NewLoginSurvives` removed. Update `Firmware.cfg`, the cases in `run.sh` and `tla/README.md`. Verify that `tla/run.sh` passes and that no removed name is left in `tla/`.
-- [ ] 1.2 Check that the model can still fail: undo each of the four corrections in turn in a scratch copy and verify that `ImplementsDesign` or `SessionMatchesState` is violated each time.
+- [x] 1.1 Change `tla/` as listed in `design.md`: coins by mode in `Design.tla`, the four corrections made unconditional in the firmware modules, and `Fixes`, `logoutEv`, `newSessionKilled` and `NewLoginSurvives` removed. Update `Firmware.cfg`, the cases in `run.sh` and `tla/README.md`. Verify that `tla/run.sh` passes and that no removed name is left in `tla/`.
+- [x] 1.2 Check that the model can still fail: undo each of the four corrections in turn in a scratch copy and verify that `ImplementsDesign` or `SessionMatchesState` is violated each time.
 
 ## 2. Phone input waits for a purchase
 
