@@ -11,7 +11,7 @@ One commit. From here until group 4 the model describes the firmware this change
 
 Agree on the `bt.c` part of `design.md` with 林勁博 before starting. Two commits: one for 2.1, one for 2.2 and 2.3.
 
-- [ ] 2.1 Add `test/test_bt.c` with the real `account.c`, the missing registers in `test/fake/`, and an entry in `test/Makefile`. Cover what works today: register, login, `BUY`, `BAL`, `LOGOUT`, `OK+LOST` and `BUSY`. Verify that `make -C test test_bt` and `make -C test sanitize` pass. Update the list of untested files in `AGENTS.md`.
+- [x] 2.1 Add `test/test_bt.c` with the real `account.c`, the missing registers in `test/fake/`, and an entry in `test/Makefile`. Cover what works today: register, login, `BUY`, `BAL`, `LOGOUT`, `OK+LOST` and `BUSY`. Verify that `make -C test test_bt` and `make -C test sanitize` pass. Update the list of untested files in `AGENTS.md`.
 - [ ] 2.2 Add tests for `BUY,1` followed at once by `BUY,1`, by `LOGOUT`, and by a login to another account. After one `bt_task()` only the first command must have taken effect. After the event is taken, the next call must handle the rest, with `BUSY` for the second purchase while dispensing. Verify that they fail because all commands are handled in one call.
 - [ ] 2.3 Make `bt_task()` stop reading input while a purchase is waiting, and say so in `bt.h`. Verify that `make -C test` passes.
 

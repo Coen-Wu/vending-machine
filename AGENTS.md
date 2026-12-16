@@ -69,7 +69,7 @@ make -C test sanitize       # all tests, with address and undefined-behaviour ch
 - `EXTRA_CFLAGS` adds compiler flags. Changing flags does not trigger a rebuild, so add `-B`: `make -B -C test EXTRA_CFLAGS=-Werror`. On macOS use `EXTRA_CFLAGS="-Werror -Wno-deprecated-declarations"`, because Apple's headers mark `sprintf` as deprecated.
 - Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
 
-Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
+Not covered: `main.c` (hardware setup only) and `isr.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules; `bt.c` is tested in `test_bt.c`, together with the real `account.c`. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
 
 ### Formal model (TLA+)
 
