@@ -43,9 +43,9 @@ One commit.
 
 One commit with the ticked tasks. Any fix these checks lead to gets its own commit first.
 
-- [ ] 6.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
-- [ ] 6.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before and after.
-- [ ] 6.3 Run `tla/run.sh` and compare each changed branch of `machine_step()` and `bt_task()` with its action in `tla/`. Verify that every case gives its expected result and no branch differs.
+- [x] 6.1 Run `make -C test`, `make -C test sanitize` and `make -C test check-project`, and verify that all pass.
+- [x] 6.2 Run the XC8 compile check, `make -C test xc8`, and verify that only the expected messages appear. Record the program size before and after.
+- [x] 6.3 Run `tla/run.sh` and compare each changed branch of `machine_step()` and `bt_task()` with its action in `tla/`. Verify that every case gives its expected result and no branch differs.
 
 ## 7. Manual checks on the board
 
