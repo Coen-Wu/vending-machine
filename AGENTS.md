@@ -28,6 +28,7 @@ Unit tests in `test/` use Unity (ThrowTheSwitch). They compile the firmware modu
 ```bash
 make -C test                # all tests
 make -C test test_button    # one test program
+make -C test sanitize       # all tests, with address and undefined-behaviour checks
 ```
 
 - `test/fake/xc.h` replaces `<xc.h>`: registers are plain variables and nothing happens by itself, so tests set pins and call the `*_isr()` functions directly. Add registers there when a module needs a new one.
@@ -36,6 +37,7 @@ make -C test test_button    # one test program
 - The fake `xc.h` models the data EEPROM (`fake_eeprom[]`); every other register is a plain variable.
 - Module statics persist within a test program; `setUp()`, which Unity runs before every test, must bring the module back to a known state.
 - To add a test program, list it in `TESTS` and its firmware sources in `SRC_test_xxx` in `test/Makefile`. Each test function also needs a `RUN_TEST()` line in that file's `main()`; an "unused function" warning means one is missing.
+- `EXTRA_CFLAGS` adds compiler flags. Changing flags does not trigger a rebuild, so add `-B`: `make -B -C test EXTRA_CFLAGS=-Werror`. On macOS use `EXTRA_CFLAGS="-Werror -Wno-deprecated-declarations"`, because Apple's headers mark `sprintf` as deprecated.
 - Servo tests use the step times from `servo.h` and compare gate positions with the resting position, so retuning the gates does not break them.
 
 Not covered: `main.c` (hardware setup only), `isr.c` and `bt.c`. `test_machine.c` uses its own fake LCD, Bluetooth and account functions, so it does not test those modules. Host `int` is 32-bit while the PIC's is 16-bit, so overflow bugs do not show up here. Real timing, interrupt races and wiring still have to be checked on the board.
