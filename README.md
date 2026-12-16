@@ -123,6 +123,24 @@ stateDiagram-v2
 
 `servo_test.X` 是獨立的測試程式。修改 `main.c` 最上面的參數後燒錄，觀察擋門動作，再把調好的數值手動填回 `vending_machine.X`：每顆馬達的脈寬在 `servo.c`，每一步的等待時間在 `servo.h`。注意：`servo_test.X` 目前的出貨順序、後擋門脈寬和時間還是舊的，跟 `servo.c` 不同。
 
+`wire_test.X` 用來檢查接線，找出漏接和鬆脫。燒錄後看 LCD：`OPEN` 是沒接到，`LOOSE` 是斷過又接回來。馬達要按商品鍵 1~4 看有沒有轉。測完要重新燒錄 `vending_machine.X`。操作說明在它的 `main.c` 開頭。
+
+### 設定 HM-10 的 iBeacon
+
+HM-10 可以同時當 iBeacon 和藍牙連線用，讓手機 app 之後能在使用者走近時發通知。設定存在模組裡，換模組時才要重做：
+
+1. 燒錄 `hm10_test.X`，手機先不要連線。
+2. 按商品鍵 2，等 LCD 顯示「Beacon ready」。顯示「NG」代表那一項沒設定成功，下一行是模組的回覆。
+3. 重新燒錄 `vending_machine.X`。
+
+| 項目 | 設定值 |
+|---|---|
+| 名稱 | `VM-07` |
+| UUID | `3C9E53E4-B939-4C38-B038-76107808290A` |
+| major、minor | 1、7 |
+
+這些值要和手機 app 一致，要改的話改 `hm10_test.X/main.c` 的 `settings[]`。手機連線時模組通常會停止廣播，斷線後才會再出現。按商品鍵 3 可以關閉 iBeacon。已在韌體版本 V608 的 HM-10 上設定成功。
+
 ## 測試
 
 單元測試在電腦上執行，不需要板子和 XC8，但需要 `make` 和 C 編譯器：
@@ -161,6 +179,8 @@ tla/run.sh firmware-cap9    # 只跑一項
 |---|---|
 | `vending_machine.X/` | 販賣機韌體。`main.c` 初始化硬體，`machine.c` 是狀態機，其他檔案各負責一個周邊 |
 | `servo_test.X/` | 調整擋門用的測試程式 |
+| `hm10_test.X/` | 測試 HM-10 藍牙模組的程式，用按鈕操作，回覆顯示在 LCD |
+| `wire_test.X/` | 檢查接線用的測試程式 |
 | `test/` | 單元測試，使用 [Unity](https://github.com/ThrowTheSwitch/Unity) |
 | `tla/` | TLA+ 模型，用來驗證設計 |
 | `openspec/` | 變更的提案、設計和工作清單 |
