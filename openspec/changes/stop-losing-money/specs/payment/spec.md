@@ -47,16 +47,16 @@ An account holds at most $9999. Credit, a coin or a refund that would exceed thi
 After charging a phone purchase, the machine SHALL dispense or refund it before it handles another phone command. A purchase that arrives while an item is being dispensed SHALL be answered `BUSY` and SHALL NOT be charged.
 
 #### Scenario: Two purchases at once
-- **WHEN** an account with $20 sends `BUY,1` twice back to back
+- **WHEN** an account with $20 sends `BUY,3` twice back to back
 - **THEN** the first is charged and dispensed, the second is answered `BUSY`, and the balance is $10
 
 ### Requirement: Refunds go to the buyer
 When a charged phone purchase cannot be dispensed, the machine SHALL return its price to the account that paid, even if a logout or another login arrives right behind the purchase.
 
 #### Scenario: Logout right behind the purchase
-- **WHEN** an account with $10 sends `BUY,1` for a sold-out item, followed at once by `LOGOUT`
+- **WHEN** an account with $10 sends `BUY,3` for a sold-out item, followed at once by `LOGOUT`
 - **THEN** the account still holds $10, and the machine logs out
 
 #### Scenario: Another login right behind the purchase
-- **WHEN** account A with $10 sends `BUY,1` for a sold-out item, followed at once by a login to account B with $0
+- **WHEN** account A with $10 sends `BUY,3` for a sold-out item, followed at once by a login to account B with $0
 - **THEN** A holds $10 and B holds $0

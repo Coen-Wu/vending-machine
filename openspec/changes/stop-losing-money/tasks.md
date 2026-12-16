@@ -12,7 +12,7 @@ One commit. From here until group 4 the model describes the firmware this change
 Agree on the `bt.c` part of `design.md` with 林勁博 before starting. Two commits: one for 2.1, one for 2.2 and 2.3.
 
 - [x] 2.1 Add `test/test_bt.c` with the real `account.c`, the missing registers in `test/fake/`, and an entry in `test/Makefile`. Cover what works today: register, login, `BUY`, `BAL`, `LOGOUT`, `OK+LOST` and `BUSY`. Verify that `make -C test test_bt` and `make -C test sanitize` pass. Update the list of untested files in `AGENTS.md`.
-- [x] 2.2 Add tests for `BUY,1` followed at once by `BUY,1`, by `LOGOUT`, and by a login to another account. After one `bt_task()` only the first command must have taken effect. After the event is taken, the next call must handle the rest, with `BUSY` for the second purchase while dispensing. Verify that they fail because all commands are handled in one call.
+- [x] 2.2 Add tests for `BUY,3` followed at once by `BUY,3`, by `LOGOUT`, and by a login to another account. After one `bt_task()` only the first command must have taken effect. After the event is taken, the next call must handle the rest, with `BUSY` for the second purchase while dispensing. Verify that they fail because all commands are handled in one call.
 - [x] 2.3 Make `bt_task()` stop reading input while a purchase is waiting, and say so in `bt.h`. Verify that `make -C test` passes.
 
 ## 3. No money is dropped
@@ -49,7 +49,7 @@ One commit with the ticked tasks. Any fix these checks lead to gets its own comm
 
 ## 7. Manual checks on the board
 
-- [ ] 7.1 Insert two coins, buy item 1, and during dispensing insert another coin and log in from the phone. Look for: `Saved $20` after dispensing, and `BAL` answers 20 more than before.
-- [ ] 7.2 Insert two coins, buy item 1, and during dispensing log in and then disconnect the phone. Look for: `Cash $10` after dispensing.
+- [ ] 7.1 Insert two coins, buy item 3, and during dispensing insert another coin and log in from the phone. Look for: `Saved $20` after dispensing, and `BAL` answers 20 more than before.
+- [ ] 7.2 Insert two coins, buy item 3, and during dispensing log in and then disconnect the phone. Look for: `Cash $10` after dispensing.
 - [ ] 7.3 Buy from an account with the buttons, and during dispensing disconnect, reconnect and log in. Look for: the machine stays in account mode, and `BAL` answers the balance.
-- [ ] 7.4 From the phone, send `BUY,1` twice as fast as the app allows, with enough balance for both. Look for: one item, one charge, and `BUSY` for the second.
+- [ ] 7.4 From the phone, send `BUY,3` twice as fast as the app allows, with enough balance for both. Look for: one item, one charge, and `BUSY` for the second.

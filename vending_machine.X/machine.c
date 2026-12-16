@@ -20,7 +20,7 @@
 #include "bt.h"
 #include "account.h"
 
-#define STOCK_FULL  5u              /* 開機時每個貨道的庫存 */
+static const unsigned char stock_full[4] = {3, 3, 5, 5};   /* 開機時每個貨道的庫存 */
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static unsigned char stock[4];      /* 由 machine_init() 補滿 */
 
@@ -211,7 +211,7 @@ unsigned char machine_is_busy(void)
 void machine_init(void)
 {
     unsigned char i;
-    for (i = 0; i < 4; i++) stock[i] = STOCK_FULL;
+    for (i = 0; i < 4; i++) stock[i] = stock_full[i];
     credit = 0;
     enter(ST_IDLE);
 }

@@ -118,9 +118,9 @@ static void buy_charges_and_reports_the_item(void)
 {
     command("REG,AMY,1234\n");
     deposit(30);
-    TEST_ASSERT_EQUAL_STRING("OK,BAL=10\r\n", command("BUY,3\n"));
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=10\r\n", command("BUY,1\n"));
     TEST_ASSERT_EQUAL(10, account_balance());
-    TEST_ASSERT_EQUAL(3, bt_buy_event());
+    TEST_ASSERT_EQUAL(1, bt_buy_event());
     TEST_ASSERT_EQUAL(0, bt_buy_event());       /* 只回報一次 */
 }
 
@@ -128,14 +128,14 @@ static void buy_without_enough_money_is_refused(void)
 {
     command("REG,AMY,1234\n");
     deposit(10);
-    TEST_ASSERT_EQUAL_STRING("ERR\r\n", command("BUY,3\n"));
+    TEST_ASSERT_EQUAL_STRING("ERR\r\n", command("BUY,1\n"));
     TEST_ASSERT_EQUAL(10, account_balance());
     TEST_ASSERT_EQUAL(0, bt_buy_event());
 }
 
 static void buy_without_login_is_refused(void)
 {
-    TEST_ASSERT_EQUAL_STRING("ERR\r\n", command("BUY,1\n"));
+    TEST_ASSERT_EQUAL_STRING("ERR\r\n", command("BUY,3\n"));
     TEST_ASSERT_EQUAL(0, bt_buy_event());
 }
 
@@ -152,7 +152,7 @@ static void buy_while_dispensing_is_answered_busy(void)
     command("REG,AMY,1234\n");
     deposit(30);
     busy = 1;
-    TEST_ASSERT_EQUAL_STRING("BUSY\r\n", command("BUY,1\n"));
+    TEST_ASSERT_EQUAL_STRING("BUSY\r\n", command("BUY,3\n"));
     TEST_ASSERT_EQUAL(30, account_balance());
     TEST_ASSERT_EQUAL(0, bt_buy_event());
 }
@@ -163,10 +163,10 @@ static void second_buy_waits_and_is_answered_busy(void)
 {
     command("REG,AMY,1234\n");
     deposit(20);
-    TEST_ASSERT_EQUAL_STRING("OK,BAL=10\r\n", command("BUY,1\nBUY,1\n"));
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=10\r\n", command("BUY,3\nBUY,3\n"));
     TEST_ASSERT_EQUAL(10, account_balance());
 
-    TEST_ASSERT_EQUAL(1, bt_buy_event());
+    TEST_ASSERT_EQUAL(3, bt_buy_event());
     busy = 1;                                   /* 狀態機拿走購買，開始出貨 */
     bt_task();
     TEST_ASSERT_EQUAL_STRING("BUSY\r\n", replies());
@@ -178,10 +178,10 @@ static void logout_behind_a_buy_waits(void)
 {
     command("REG,AMY,1234\n");
     deposit(10);
-    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", command("BUY,1\nLOGOUT\n"));
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", command("BUY,3\nLOGOUT\n"));
     TEST_ASSERT_TRUE(account_is_logged_in());   /* 要退款的話還退得回去 */
 
-    TEST_ASSERT_EQUAL(1, bt_buy_event());
+    TEST_ASSERT_EQUAL(3, bt_buy_event());
     deposit(10);                                /* 狀態機退款 */
     bt_task();
     TEST_ASSERT_EQUAL_STRING("OK\r\n", replies());
@@ -195,10 +195,10 @@ static void login_behind_a_buy_waits(void)
     command("REG,BOB,5678\n");
     command("REG,AMY,1234\n");
     deposit(10);
-    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", command("BUY,1\nLOGIN,BOB,5678\n"));
+    TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", command("BUY,3\nLOGIN,BOB,5678\n"));
     TEST_ASSERT_EQUAL_STRING("AMY", account_name());
 
-    TEST_ASSERT_EQUAL(1, bt_buy_event());
+    TEST_ASSERT_EQUAL(3, bt_buy_event());
     deposit(10);                                /* 狀態機退款給買的人 */
     bt_task();
     TEST_ASSERT_EQUAL_STRING("OK,BAL=0\r\n", replies());
