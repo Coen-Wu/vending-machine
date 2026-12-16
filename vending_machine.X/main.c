@@ -8,7 +8,7 @@
  *   ST_ADMIN   : 管理者模式（待機時用紅外線輸入「長長短」進入）
  *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
- * 出貨完成後有反應力小遊戲：看到 GO 就擋住紅外線，比紀錄快就從第三道免費送一個；
+ * 出貨完成後有反應力小遊戲：看到 GO 就擋住紅外線，比紀錄快就從第四道免費送一個；
  * 按任何商品鍵、投幣或藍牙操作會直接結束遊戲。
  * 全部非阻塞，計時一律用 millis()。
  */
@@ -29,7 +29,6 @@
 #define SELECT_TIMEOUT_MS   10000u  /* 選了商品沒按確認，10 秒清除選擇 */
 #define ERROR_SHOW_MS       1500u   /* 錯誤訊息顯示時間 */
 #define NOTICE_SHOW_MS      1500u   /* 一般提示（例如已存入帳戶）顯示時間 */
-#define FULL_STOCK          5u      /* 補貨後每格的數量 */
 
 #define GAME_RESULT_MS      2500u   /* 遊戲結果顯示時間 */
 #define GAME_GO_MS          2000u   /* GO 出現後多久沒擋就算太慢 */
@@ -41,7 +40,8 @@
 #define ADMIN_SHOW_MS       3000u   /* 管理者模式查詢結果顯示時間 */
 
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
-static unsigned char stock[4] = {FULL_STOCK, FULL_STOCK, FULL_STOCK, FULL_STOCK};
+static const unsigned char full_stock[4] = {3, 3, 5, 5};   /* 每格最多放幾個，補貨補到這個數量 */
+static unsigned char stock[4] = {3, 3, 5, 5};
 static unsigned int sold[4];            /* 各商品賣出數量（斷電歸零） */
 
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
@@ -228,15 +228,15 @@ static void game_run(unsigned char blocked, unsigned long now)
         t = (unsigned int)(now - game_t0);
         if (blocked) {
             sprintf(l1, "Time %u.%02us", t / 1000u, (t % 1000u) / 10u);
-            if (t < best_ms) {                      /* 破紀錄：第三道送一個商品 */
+            if (t < best_ms) {                      /* 破紀錄：第四道送一個商品 */
                 best_ms = t;
-                if (stock[2] > 0 && !servo_busy(2)) {
-                    (void)servo_dispense(2);
-                    send_slot = 2;
+                if (stock[3] > 0 && !servo_busy(3)) {
+                    (void)servo_dispense(3);
+                    send_slot = 3;
                     send_from = state;
                     send_free = 1;
                     enter(ST_SEND);
-                    show_temp(l1, "Record! Free #3", GAME_RESULT_MS);
+                    show_temp(l1, "Record! Free #4", GAME_RESULT_MS);
                     return;
                 }
                 sprintf(l2, "New record!");
@@ -292,12 +292,11 @@ static void admin_button(unsigned char b)
         sprintf(l2, "     3:%u 4:%u", sold[2], sold[3]);
         show_temp(l1, l2, ADMIN_SHOW_MS);
     } else if (b == 2) {
-        stock[0] = FULL_STOCK;
-        stock[1] = FULL_STOCK;
-        stock[2] = FULL_STOCK;
-        stock[3] = FULL_STOCK;
-        sprintf(l2, "Stock %u each", FULL_STOCK);
-        show_temp("Restocked", l2, ADMIN_SHOW_MS);
+        stock[0] = full_stock[0];
+        stock[1] = full_stock[1];
+        stock[2] = full_stock[2];
+        stock[3] = full_stock[3];
+        show_temp("Restocked", "Stock 3/3/5/5", ADMIN_SHOW_MS);
     } else if (b == 3) {
         sprintf(l2, "%u / %u", account_count(), ACC_MAX_ACCOUNTS);
         show_temp("Accounts", l2, ADMIN_SHOW_MS);
