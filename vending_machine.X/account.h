@@ -6,10 +6,10 @@
 #define ACCOUNT_H
 
 #define ITEM_COUNT      4
-#define PRICE_ITEM1     10u
-#define PRICE_ITEM2     10u
-#define PRICE_ITEM3     20u
-#define PRICE_ITEM4     20u
+#define PRICE_ITEM1     20u
+#define PRICE_ITEM2     20u
+#define PRICE_ITEM3     10u
+#define PRICE_ITEM4     10u
 
 #define ACC_MAX_ACCOUNTS    8
 #define ACC_NAME_LEN        8       /* 1..8 of A-Z, 0-9 */
