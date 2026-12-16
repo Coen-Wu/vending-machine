@@ -37,7 +37,7 @@ Two commits: one for 4.1 and 4.2, one for 4.3 and 4.4.
 
 One commit.
 
-- [ ] 5.1 In `README.md`, remove the known problem and the `asis-refine` example, tick the progress item, and say what happens when an account is full. In `AGENTS.md`, update the formal model section and the notes on Bluetooth events and stale events. Verify that the commands in both files run as written and that `grep -rn "asis-\|Fixes\|bt_logout_event" README.md AGENTS.md tla test vending_machine.X` finds nothing.
+- [x] 5.1 In `README.md`, remove the known problem and the `asis-refine` example, tick the progress item, and say what happens when an account is full. In `AGENTS.md`, update the formal model section and the notes on Bluetooth events and stale events. Verify that the commands in both files run as written and that `grep -rn "asis-\|Fixes\|bt_logout_event" README.md AGENTS.md tla test vending_machine.X` finds nothing.
 
 ## 6. Final checks
 
