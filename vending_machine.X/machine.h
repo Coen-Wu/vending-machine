@@ -11,6 +11,7 @@
 #define BEAM_SHORT_MS       400u    /* 擋住這麼久以下算「短」 */
 #define BEAM_GAP_MS         2000u   /* 兩下之間隔這麼久就要重來 */
 #define ADMIN_TIMEOUT_MS    60000u  /* 管理者模式 1 分鐘沒操作 */
+#define ADMIN_SHOW_MS       3000u   /* 管理者模式的查詢結果顯示時間 */
 
 /* 回到剛開機的狀態並畫出待機畫面
  * 要在所有模組初始化和 interrupts_enable() 之後呼叫，因為會用到 millis() */

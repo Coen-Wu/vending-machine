@@ -24,6 +24,9 @@
 static const unsigned char stock_full[4] = {3, 3, 5, 5};   /* 開機時每個貨道的庫存 */
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static unsigned char stock[4];      /* 由 machine_init() 補滿 */
+static unsigned int sold[4];        /* 開機後各商品賣出幾個，斷電歸零 */
+
+#define SOLD_MAX 999u               /* 三位數，LCD 一行才放得下兩個商品 */
 
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 
@@ -244,10 +247,30 @@ static unsigned char admin_pattern(unsigned char ready, unsigned long now)
     return len <= BEAM_SHORT_MS;
 }
 
+/* 庫存數字補到滿；機器不知道貨道裡實際有幾個 */
+static void fill_stock(void)
+{
+    unsigned char i;
+    for (i = 0; i < 4; i++) stock[i] = stock_full[i];
+}
+
 /* 管理者選單的按鈕 */
 static void admin_button(unsigned char b)
 {
-    if (b == 4) {
+    char l1[17], l2[17];
+
+    if (b == 1) {
+        sprintf(l1, "Sold 1:%u 2:%u", sold[0], sold[1]);
+        sprintf(l2, "     3:%u 4:%u", sold[2], sold[3]);
+        show_temp(l1, l2, ADMIN_SHOW_MS);
+    } else if (b == 2) {
+        fill_stock();
+        sprintf(l2, "Stock %u/%u/%u/%u", stock[0], stock[1], stock[2], stock[3]);
+        show_temp("Restocked", l2, ADMIN_SHOW_MS);
+    } else if (b == 3) {
+        sprintf(l2, "%u / %u", account_count(), ACC_MAX_ACCOUNTS);
+        show_temp("Accounts", l2, ADMIN_SHOW_MS);
+    } else if (b == 4) {
         enter(ST_IDLE);                         /* credit 保留 */
         show_temp("Admin mode", "Bye", NOTICE_SHOW_MS);
     }
@@ -263,7 +286,8 @@ unsigned char machine_is_busy(void)
 void machine_init(void)
 {
     unsigned char i;
-    for (i = 0; i < 4; i++) stock[i] = stock_full[i];
+    fill_stock();
+    for (i = 0; i < 4; i++) sold[i] = 0;
     credit = 0;
     beam_prev = beam_counts = beam_step = 0;
     enter(ST_IDLE);
@@ -289,6 +313,7 @@ void machine_step(void)
     if (state == ST_SEND) {
         if (!servo_is_busy()) {
             if (stock[send_slot] > 0) stock[send_slot]--;
+            if (sold[send_slot] < SOLD_MAX) sold[send_slot]++;
             if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
             else enter(credit > 0 ? ST_CASH : ST_IDLE);
             show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);

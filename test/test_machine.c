@@ -71,6 +71,8 @@ static unsigned char logged_in;
 static unsigned int balance, logout_count;
 
 unsigned char account_is_logged_in(void) { return logged_in; }
+static unsigned char accounts;
+unsigned char account_count(void) { return accounts; }
 unsigned int account_balance(void) { return logged_in ? balance : 0; }
 
 void account_logout(void)
@@ -250,7 +252,7 @@ void setUp(void)
 
     logged_in = login_pending = tick_mid_pass = 0;
     buy_pending = balance_pending = 0;
-    balance = logout_count = 0;
+    balance = logout_count = accounts = 0;
     sent[0] = '\0';
     machine_init();
 }
@@ -1188,6 +1190,133 @@ static void login_already_gone_keeps_the_admin_menu(void)
     ASSERT_SCREEN("Insert coin", "Credit $10");
 }
 
+/* ---- 管理者模式：銷量、補貨、帳號數 ---- */
+
+/* 投足夠的錢，用現金買一個商品，出貨完回到主畫面 */
+static void sell(unsigned char item)
+{
+    insert_coin();
+    if (item <= 2) insert_coin();
+    buy(item);
+    finish_dispensing();
+    wait_notice();
+}
+
+/* 查詢結果顯示 3 秒後回到選單 */
+static void assert_returns_to_menu_after_3_s(void)
+{
+    char shown[17];
+    snprintf(shown, sizeof shown, "%s", line1);
+    run_ms(ADMIN_SHOW_MS - 1);
+    TEST_ASSERT_EQUAL_STRING(shown, line1);
+    run_ms(1);
+    ASSERT_ADMIN_MENU();
+}
+
+static void admin_shows_sales_from_cash_account_and_phone(void)
+{
+    sell(1);
+    sell(1);
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:2 2:0", "     3:0 4:0");
+    assert_returns_to_menu_after_3_s();
+
+    login();
+    wait_notice();
+    balance = 20;
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+    phone_buy(4, PRICE_ITEM4);
+    run_ms(1);
+    finish_dispensing();
+    wait_notice();
+    logout();
+    wait_notice();
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:2 2:0", "     3:1 4:1");
+}
+
+static void refunded_purchase_is_not_a_sale(void)
+{
+    unsigned char i;
+    for (i = 0; i < 3; i++) sell(1);
+    login();
+    wait_notice();
+    balance = 20;
+    phone_buy(1, PRICE_ITEM1);
+    run_ms(1);
+    ASSERT_SCREEN("Sold out", "Refunded");
+    wait_error();
+    logout();
+    wait_notice();
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:3 2:0", "     3:0 4:0");
+}
+
+static void restocking_fills_every_slot_and_keeps_the_rest(void)
+{
+    unsigned char i;
+    for (i = 0; i < 3; i++) sell(1);
+    sell(3);
+    insert_coin();
+    run_ms(IDLE_TIMEOUT_MS);
+    open_admin();
+    press(2);
+    ASSERT_SCREEN("Restocked", "Stock 3/3/5/5");
+    assert_returns_to_menu_after_3_s();
+    press(1);
+    ASSERT_SCREEN("Sold 1:3 2:0", "     3:1 4:0");
+    run_ms(ADMIN_SHOW_MS);
+    press(4);
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "Credit $10");
+
+    for (i = 0; i < 3; i++) sell(1);
+    insert_coin();
+    buy(1);
+    ASSERT_SCREEN("Item 1 sold out", "Choose another");
+    wait_error();
+    for (i = 0; i < 5; i++) sell(3);
+    buy(3);
+    ASSERT_SCREEN("Item 3 sold out", "Choose another");
+}
+
+static void sold_count_stops_at_999(void)
+{
+    unsigned int i;
+    for (i = 0; i < 1001; i++) {
+        if (i % 5 == 0) {
+            open_admin();
+            press(2);
+            run_ms(ADMIN_SHOW_MS);
+            press(4);
+            wait_notice();
+        }
+        sell(3);
+        if (i == 998 || i == 1000) {
+            open_admin();
+            press(1);
+            ASSERT_SCREEN("Sold 1:0 2:0", "     3:999 4:0");
+            run_ms(ADMIN_SHOW_MS);
+            press(4);
+            wait_notice();
+        }
+    }
+}
+
+static void admin_shows_the_number_of_accounts(void)
+{
+    accounts = 3;
+    open_admin();
+    press(3);
+    ASSERT_SCREEN("Accounts", "3 / 8");
+    assert_returns_to_menu_after_3_s();
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1264,5 +1393,10 @@ int main(void)
     RUN_TEST(login_in_the_admin_menu_opens_the_account);
     RUN_TEST(credit_that_does_not_fit_stays_from_admin);
     RUN_TEST(login_already_gone_keeps_the_admin_menu);
+    RUN_TEST(admin_shows_sales_from_cash_account_and_phone);
+    RUN_TEST(refunded_purchase_is_not_a_sale);
+    RUN_TEST(restocking_fills_every_slot_and_keeps_the_rest);
+    RUN_TEST(sold_count_stops_at_999);
+    RUN_TEST(admin_shows_the_number_of_accounts);
     return UNITY_END();
 }

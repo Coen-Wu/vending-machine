@@ -22,8 +22,8 @@ Three commits: 3.1 and 3.2, 3.3 and 3.4, 3.5 and 3.6.
 - [x] 3.2 Add the pattern, `ST_ADMIN`, the menu screen and both exits to `machine.c`, with the times as constants in `machine.h`. Update the state list in the header comment and the state diagram in `README.md`. Verify that `make -C test` passes.
 - [x] 3.3 Add tests for a coin and a login in the menu, also with credit that does not fit into the account, a login that is already gone again, and a coin restarting the 60 s. Verify that those not yet handled fail because the menu stays open or money is missing.
 - [x] 3.4 Handle coins and logins in `ST_ADMIN` with the existing functions. Verify that `make -C test` passes.
-- [ ] 3.5 Add a fake `account_count()` and tests for buttons 1 to 3: sales by cash, account and phone, a refund, the limit of 999, restocking a sold-out item, unchanged sold counts and credit after restocking, the account count, and the return to the menu after 3 s. Verify that they fail because the menu text stays.
-- [ ] 3.6 Add `sold[]` and the three functions. Remove `account_count` from the expected messages in `test/check_xc8.sh` and `AGENTS.md`. Describe the admin mode in `README.md` (in Traditional Chinese: pattern, buttons, fill all slots before restocking, counts lost at power-off) and the new state in the architecture section of `AGENTS.md`. Verify that `make -C test` and `make -C test xc8` pass.
+- [x] 3.5 Add a fake `account_count()` and tests for buttons 1 to 3: sales by cash, account and phone, a refund, the limit of 999, restocking a sold-out item, unchanged sold counts and credit after restocking, the account count, and the return to the menu after 3 s. Verify that they fail because the menu text stays.
+- [x] 3.6 Add `sold[]` and the three functions. Remove `account_count` from the expected messages in `test/check_xc8.sh` and `AGENTS.md`. Describe the admin mode in `README.md` (in Traditional Chinese: pattern, buttons, fill all slots before restocking, counts lost at power-off) and the new state in the architecture section of `AGENTS.md`. Verify that `make -C test` and `make -C test xc8` pass.
 
 ## 4. Final checks
 

@@ -37,7 +37,7 @@ fi
 # 預期的訊息，說明在 AGENTS.md。用編號和函式名稱比對，行號會變
 unexpected=$(grep -E '(error|warning|advisory):' xc8.log |
     grep -vE 'advisory: \(1510\).*"_tmr1_load"' |
-    grep -vE 'warning: \(520\) function "_account_(count|name)"')
+    grep -vE 'warning: \(520\) function "_account_name"')
 if [ -n "$unexpected" ]; then
     echo "XC8 UNEXPECTED MESSAGES:"
     printf '%s\n' "$unexpected"
