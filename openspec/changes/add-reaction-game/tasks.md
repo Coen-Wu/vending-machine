@@ -19,8 +19,8 @@ Two commits: one for 2.1, one for 2.2 and 2.3.
 
 One commit.
 
-- [ ] 3.1 Add tests for the scenarios of the prize: slot 4 runs, credit and balance unchanged, stock one lower, sold count unchanged, no second game, slot 4 empty, the same time again, the return to each of the three modes, `machine_is_busy()` during a prize, and a phone purchase in the same pass as a winning block. Verify that they fail because nothing is dispensed.
-- [ ] 3.2 Dispense the prize as described in `design.md`. Update the header comment of `machine.c`, `README.md` (in Traditional Chinese: how to play, prize, state diagram, RB1) and `AGENTS.md` (architecture, RB1). Verify that `make -C test` and `make -C test xc8` pass.
+- [x] 3.1 Add tests for the scenarios of the prize: slot 4 runs, credit and balance unchanged, stock one lower, sold count unchanged, no second game, slot 4 empty, the same time again, the return to each of the three modes, `machine_is_busy()` during a prize, and a phone purchase in the same pass as a winning block. Verify that they fail because nothing is dispensed.
+- [x] 3.2 Dispense the prize as described in `design.md`. Update the header comment of `machine.c`, `README.md` (in Traditional Chinese: how to play, prize, state diagram, RB1) and `AGENTS.md` (architecture, RB1). Verify that `make -C test` and `make -C test xc8` pass.
 
 ## 4. Final checks
 

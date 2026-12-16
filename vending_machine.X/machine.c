@@ -7,6 +7,8 @@
  *   ST_SEND    : 已扣款，馬達出貨中
  *   ST_ADMIN   : 管理者模式，待機時用手擋遮斷器「長、長、短」進入
  *
+ * 買完一個商品後有反應力小遊戲，破紀錄就從第 4 道免費送一個，不動任何人的錢。
+ *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
  * 全部非阻塞，計時一律用 millis()。
  */
@@ -22,6 +24,7 @@
 #include "account.h"
 
 static const unsigned char stock_full[4] = {3, 3, 5, 5};   /* 開機時每個貨道的庫存 */
+#define PRIZE_SLOT 3                /* 獎品從第 4 道出 */
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static unsigned char stock[4];      /* 由 machine_init() 補滿 */
 static unsigned int sold[4];        /* 開機後各商品賣出幾個，斷電歸零 */
@@ -31,7 +34,8 @@ static unsigned int sold[4];        /* 開機後各商品賣出幾個，斷電�
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
 
 static state_t  state;
-static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
+static state_t  send_from;          /* 進入 SEND 前的狀態 */
+static unsigned char send_free;     /* 1 = 這次出的是小遊戲的獎品 */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
 static unsigned char  send_slot;
@@ -248,7 +252,15 @@ static void game_result(unsigned int t)
         return;
     }
     best_ms = t;
-    show_temp(l1, "New record!", GAME_RESULT_MS);
+    if (stock[PRIZE_SLOT] == 0 || !servo_dispense(PRIZE_SLOT)) {
+        show_temp(l1, "New record!", GAME_RESULT_MS);
+        return;
+    }
+    send_slot = PRIZE_SLOT;
+    send_from = state;
+    send_free = 1;
+    enter(ST_SEND);
+    show_temp(l1, "Record! Free #4", GAME_RESULT_MS);
 }
 
 /* 遊戲的一圈。在處理完客人的操作之後才呼叫，所以同時發生時客人優先 */
@@ -346,6 +358,7 @@ void machine_init(void)
     fill_stock();
     for (i = 0; i < 4; i++) sold[i] = 0;
     credit = 0;
+    send_free = 0;
     best_ms = GAME_GO_MS;
     beam_prev = beam_counts = beam_step = 0;
     enter(ST_IDLE);
@@ -372,11 +385,12 @@ void machine_step(void)
     if (state == ST_SEND) {
         if (!servo_is_busy()) {
             if (stock[send_slot] > 0) stock[send_slot]--;
-            if (sold[send_slot] < SOLD_MAX) sold[send_slot]++;
+            if (!send_free && sold[send_slot] < SOLD_MAX) sold[send_slot]++;
             if (send_from == ST_ACCOUNT) enter(ST_ACCOUNT);
             else enter(credit > 0 ? ST_CASH : ST_IDLE);
             show_temp("Thank you!", "Take your item", NOTICE_SHOW_MS);
-            game = GAME_PENDING;
+            if (!send_free) game = GAME_PENDING;    /* 獎品不再玩一次 */
+            send_free = 0;
         }
         return;
     }

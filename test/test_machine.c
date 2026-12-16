@@ -1598,6 +1598,132 @@ static void admin_pattern_does_not_count_during_the_game(void)
     ASSERT_ADMIN_MENU();
 }
 
+/* ---- 小遊戲的獎品 ---- */
+
+static void record_wins_a_free_item_from_slot_4(void)
+{
+    buy_until_game(10);
+    (void)wait_for_go();
+    react_after(300);
+    ASSERT_SCREEN("Time 0.30s", "Record! Free #4");
+    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    TEST_ASSERT_EQUAL(1, machine_is_busy());
+    finish_dispensing();
+    ASSERT_SCREEN("Thank you!", "Take your item");
+    TEST_ASSERT_EQUAL(0, machine_is_busy());
+    wait_notice();
+    ASSERT_SCREEN("Cash $10", "Select item");       /* 沒扣錢，也沒有第二次遊戲 */
+}
+
+static void prize_from_idle_returns_to_idle(void)
+{
+    play(300);
+    finish_dispensing();
+    wait_notice();
+    ASSERT_SCREEN("Insert coin", "or BT login");
+}
+
+static void prize_in_account_mode_takes_no_money(void)
+{
+    balance = 30;
+    login();
+    wait_notice();
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+    (void)wait_for_go();
+    react_after(300);
+    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+    finish_dispensing();
+    wait_notice();
+    TEST_ASSERT_EQUAL(20, balance);
+    ASSERT_SCREEN("Account $20", "Select item");
+}
+
+static void only_a_faster_reaction_wins_again(void)
+{
+    play(300);
+    end_game();
+    play(300);
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    end_game();
+    play(299);
+    ASSERT_SCREEN("Time 0.29s", "Record! Free #4");
+    TEST_ASSERT_EQUAL_HEX8(1u << 3, busy_slots());
+}
+
+static void game_after_the_next_purchase_follows_a_prize(void)
+{
+    play(300);
+    end_game();
+    buy_until_game(0);
+    ASSERT_GAME_STARTED();
+}
+
+static void prize_lowers_the_stock_but_is_not_a_sale(void)
+{
+    unsigned char i;
+    play(300);
+    end_game();
+    open_admin();
+    press(1);
+    ASSERT_SCREEN("Sold 1:0 2:0", "     3:1 4:0");
+    run_ms(ADMIN_SHOW_MS);
+    press(4);
+    wait_notice();
+    for (i = 0; i < 4; i++) sell(4);    /* 原本 5 個，送掉 1 個 */
+    insert_coin();
+    buy(4);
+    ASSERT_SCREEN("Item 4 sold out", "Choose another");
+}
+
+static void record_without_stock_is_kept_but_wins_nothing(void)
+{
+    unsigned char i;
+    for (i = 0; i < 5; i++) sell(4);
+    play(300);
+    ASSERT_SCREEN("Time 0.30s", "New record!");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+    end_game();
+    play(420);
+    ASSERT_SCREEN("Time 0.42s", "Best 0.30s");
+}
+
+static void phone_purchase_comes_before_a_prize(void)
+{
+    balance = 30;
+    login();
+    wait_notice();
+    buy(3);
+    finish_dispensing();
+    wait_notice();
+    (void)wait_for_go();
+    run_ms(300);
+    PORTBbits.RB1 = 0;
+    run_ms(BEAM_DEBOUNCE_MS);           /* 下一圈就會確認光束被擋 */
+    phone_buy(1, PRICE_ITEM1);
+    TEST_ASSERT_EQUAL_HEX8(1u << 0, busy_slots());
+    TEST_ASSERT_EQUAL(0, balance);
+    PORTBbits.RB1 = 1;
+    finish_dispensing();
+    wait_notice();
+    ASSERT_GAME_STARTED();              /* 付錢買的，所以有新的遊戲 */
+}
+
+static void coin_comes_before_a_prize(void)
+{
+    buy_until_game(10);
+    run_ms(LOCKOUT_MS);
+    (void)wait_for_go();
+    run_ms(300);
+    PORTBbits.RB1 = 0;
+    run_ms(BEAM_DEBOUNCE_MS);
+    coin_edge();
+    run_ms(1);
+    ASSERT_SCREEN("Cash $20", "Select item");
+    TEST_ASSERT_EQUAL_HEX8(0, busy_slots());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1697,5 +1823,14 @@ int main(void)
     RUN_TEST(another_login_during_thank_you_cancels_the_game);
     RUN_TEST(refund_during_thank_you_cancels_the_game);
     RUN_TEST(admin_pattern_does_not_count_during_the_game);
+    RUN_TEST(record_wins_a_free_item_from_slot_4);
+    RUN_TEST(prize_from_idle_returns_to_idle);
+    RUN_TEST(prize_in_account_mode_takes_no_money);
+    RUN_TEST(only_a_faster_reaction_wins_again);
+    RUN_TEST(game_after_the_next_purchase_follows_a_prize);
+    RUN_TEST(prize_lowers_the_stock_but_is_not_a_sale);
+    RUN_TEST(record_without_stock_is_kept_but_wins_nothing);
+    RUN_TEST(phone_purchase_comes_before_a_prize);
+    RUN_TEST(coin_comes_before_a_prize);
     return UNITY_END();
 }

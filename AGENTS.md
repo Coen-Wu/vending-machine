@@ -131,6 +131,7 @@ Behaviour that spans modules:
 - Event functions (`read_button`, `sensor_coin_take`, `bt_*_event`) report each event once and consume it. The loop reads buttons even when it ignores them, to discard stale presses. Coins are credited right after `sensor_coin_take()`, before any branch that could leave them behind; money that `account_add()` refuses stays in `credit`.
 - `bt.c` changes the login state as soon as it handles a command, while `machine.c` sees events later. So a login event only says that somebody logged in; whether anybody is logged in now comes from `account_is_logged_in()`, and there is no logout event. After charging a `BUY`, `bt_task()` handles no more input until `bt_buy_event()` has taken it.
 - `ST_ADMIN` opens only from the idle screen, by blocking the RB1 beam long, long, short (`admin_pattern()`). Restocking there is the only way `stock` grows after power-on. `stock` and `sold` are RAM only.
+- The reaction game after a paid item is a phase (`game`) on top of IDLE, CASH or ACCOUNT, not a state. `draw_screen()` and `show_temp()` end it, and `game_step()` runs last in the pass, so customer actions always come first. A prize goes through `ST_SEND` with `send_free` set: no charge, no `sold`, no next game.
 - Temporary messages go through `show_temp()`, which returns to `draw_screen()` on a timer. Call it after `enter()`, since `enter()` clears the active message and redraws.
 
 ### Interrupts and timing
@@ -152,7 +153,7 @@ Constraints that follow from this:
 | Pins | Use |
 |---|---|
 | RB0 | Coin IR sensor, INT0, active low |
-| RB1 | IR beam sensor for admin mode, polled, active low (INT1 not enabled) |
+| RB1 | IR beam sensor for the reaction game and admin mode, polled, active low (INT1 not enabled) |
 | RB2-RB5, RA4 | Item buttons 1-4, confirm (5); 3-pin button modules, active high |
 | RC0-RC3 | Front gate servos for slots 1-4 |
 | RA0-RA3 | Rear gate servos for slots 1-4 |
