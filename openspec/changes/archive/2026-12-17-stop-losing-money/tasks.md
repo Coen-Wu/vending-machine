@@ -49,7 +49,7 @@ One commit with the ticked tasks. Any fix these checks lead to gets its own comm
 
 ## 7. Manual checks on the board
 
-- [ ] 7.1 Insert two coins, buy item 3, and during dispensing insert another coin and log in from the phone. Look for: `Saved $20` after dispensing, and `BAL` answers 20 more than before.
-- [ ] 7.2 Insert two coins, buy item 3, and during dispensing log in and then disconnect the phone. Look for: `Cash $10` after dispensing.
-- [ ] 7.3 Buy from an account with the buttons, and during dispensing disconnect, reconnect and log in. Look for: the machine stays in account mode, and `BAL` answers the balance.
-- [ ] 7.4 From the phone, send `BUY,3` twice as fast as the app allows, with enough balance for both. Look for: one item, one charge, and `BUSY` for the second.
+- [x] 7.1 Insert two coins, buy item 3, and during dispensing insert another coin and log in from the phone. Look for: `Saved $20` after dispensing, and `BAL` answers 20 more than before.
+- [x] 7.2 Insert two coins, buy item 3, and during dispensing log in and then disconnect the phone. Look for: `Cash $10` after dispensing.
+- [x] 7.3 Buy from an account with the buttons, and during dispensing disconnect, reconnect and log in. Look for: the machine stays in account mode, and `BAL` answers the balance.
+- [x] 7.4 From the phone, send `BUY,3` twice as fast as the app allows, with enough balance for both. Look for: one item, one charge, and `BUSY` for the second.
