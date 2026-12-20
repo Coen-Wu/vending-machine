@@ -14,9 +14,10 @@
  * 出貨順序（以主程式為準；servo_test.X 裡的順序和後擋門脈寬是較早的版本，已經不同）：
  *   1. 前擋門 -> OPEN，第 1 個商品滑出
  *   2. 前擋門 -> CLOSED
- *   3. 後擋門 -> CLOSED
- *   4. 後擋門 -> OPEN
- * 平常前擋門停在 CLOSED，後擋門停在 OPEN。
+ *   3. 後擋門打開（用 SERVO_CLOSED_US），下一個商品滑到前擋門
+ *   4. 後擋門關上（用 SERVO_OPEN_US），擋住其餘商品
+ * 平常前、後擋門都關著。後擋門裝的方向和前擋門相反：
+ * 後擋門的 SERVO_OPEN_US 是實際關著，SERVO_CLOSED_US 是實際打開。
  * 開機時一顆一顆啟動，避免 8 顆同時動太耗電。
  */
 #include "config.h"
@@ -27,7 +28,8 @@
 #define US_TO_TICKS(u)  ((unsigned int)((u) * 2u))  /* 微秒換成 Timer1 tick（0.5 us） */
 
 /* 每顆馬達的 CLOSED／OPEN 脈寬（us），可個別微調，以這裡為準（servo_test 的後擋門數值較舊）
- * 馬達 0~3 = 前擋門（下面），4~7 = 後擋門（上面） */
+ * 馬達 0~3 = 前擋門（下面），4~7 = 後擋門（上面）
+ * 後擋門（4~7）名稱和實際相反，見上面出貨順序的說明 */
 static const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400, 1500, 1500, 2000, 2000};
 static const unsigned int SERVO_OPEN_US[8]   = {1000, 1000, 1000, 1000,  500,  500,  500,  500};
 
@@ -126,7 +128,7 @@ void servo_update(void)
     /* 開機：每隔 SERVO_START_MS 啟動一顆 */
     if (started < 8 && now - start_t0 >= SERVO_START_MS) {
         if (started < 4) servo_set(started, SERVO_CLOSED_US[started]);  /* 前擋門 CLOSED */
-        else             servo_set(started, SERVO_OPEN_US[started]);    /* 後擋門 OPEN */
+        else             servo_set(started, SERVO_OPEN_US[started]);    /* 後擋門關著（SERVO_OPEN_US） */
         started++;
         start_t0 = now;
     }
@@ -140,14 +142,14 @@ void servo_update(void)
                 disp_state[i] = DS_CLOSE;
             }
             break;
-        case DS_CLOSE:      /* 前擋門到位 -> 後擋門 CLOSED */
+        case DS_CLOSE:      /* 前擋門到位 -> 後擋門打開 */
             if (now - disp_t0[i] >= SERVO_CLOSE_MS) {
                 servo_set(i + 4, SERVO_CLOSED_US[i + 4]);
                 disp_t0[i] = now;
                 disp_state[i] = DS_REAR;
             }
             break;
-        case DS_REAR:       /* 後擋門到位 -> 後擋門 OPEN */
+        case DS_REAR:       /* 後擋門到位 -> 後擋門關上 */
             if (now - disp_t0[i] >= SERVO_REAR_MS) {
                 servo_set(i + 4, SERVO_OPEN_US[i + 4]);
                 disp_t0[i] = now;

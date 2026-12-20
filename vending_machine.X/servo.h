@@ -17,8 +17,8 @@
 /* 出貨每一步的等待時間，由外殼組實測調整 */
 #define SERVO_OPEN_MS       1000u   /* 1. 前擋門轉到 OPEN 後等多久 */
 #define SERVO_CLOSE_MS      600u    /* 2. 前擋門轉回 CLOSED 後等多久 */
-#define SERVO_REAR_MS       600u    /* 3. 後擋門轉到 CLOSED 後等多久 */
-#define SERVO_RELEASE_MS    1000u   /* 4. 後擋門轉回 OPEN 後等多久 */
+#define SERVO_REAR_MS       600u    /* 3. 後擋門打開後等多久 */
+#define SERVO_RELEASE_MS    1000u   /* 4. 後擋門關上後等多久 */
 
 /* 初始化 8 支馬達腳與 Timer1（高優先中斷）；馬達由 servo_update() 一顆一顆啟動 */
 void servo_init(void);
