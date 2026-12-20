@@ -1,6 +1,11 @@
 /*
- * machine.c - 販賣機狀態機（12/7 版）
+ * machine.c - 販賣機狀態機：整台機器的流程都在這裡
  *
+ * main.c 初始化完硬體後，主迴圈不停呼叫 machine_step()，一次呼叫就是主迴圈的一圈。
+ * 這裡讀投幣、按鈕、遮斷器和藍牙事件，決定要扣款、出貨或顯示什麼；
+ * 各周邊模組只提供 init 和輪詢用的函式，不會反過來呼叫這裡（bt.c 的 machine_is_busy() 例外）。
+ *
+ * 五個狀態：
  *   ST_IDLE    : 待機，還沒投幣也沒登入（可能有上一個人留下的 credit）
  *   ST_CASH    : 現金模式，用機器上的 credit 選商品
  *   ST_ACCOUNT : 帳戶模式（藍牙已登入），用帳戶餘額選商品
@@ -10,6 +15,8 @@
  * 買完一個商品後有反應力小遊戲，破紀錄就從第 4 道免費送一個，不動任何人的錢。
  *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
+ * 錢的規則：每枚硬幣 $10；現金額度 credit 放在 RAM，回到待機也保留，登入時整筆存進帳戶；
+ *   先扣款再出貨，出貨完成才扣庫存；藍牙 BUY 在 bt.c 已扣款，這裡一定要出貨或退款。
  * 全部非阻塞，計時一律用 millis()。
  */
 #include "config.h"
@@ -39,12 +46,12 @@ static unsigned char send_free;     /* 1 = 這次出的是小遊戲的獎品 */
 static unsigned char prize_waiting; /* 獎品還沒出貨：2 = 新紀錄在閃，1 = 停在獎品畫面，0 = 開始出貨了 */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
-static unsigned char  send_slot;
+static unsigned char  send_slot;       /* 正在出貨的貨道 0..3 */
 static unsigned long last_action;        /* 最後一次操作時間（2 分鐘逾時用） */
 static unsigned long sel_t0;             /* 選擇商品的時間（10 秒逾時用） */
 static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
-static unsigned long msg_t0;
-static unsigned int msg_ms;
+static unsigned long msg_t0;             /* 暫時訊息開始顯示的時間 */
+static unsigned int msg_ms;              /* 暫時訊息要顯示多久 */
 static unsigned char blink;              /* 新紀錄的訊息正在閃：1 = 亮，2 = 暗，0 = 沒有在閃 */
 static unsigned long blink_t0;           /* 上次亮暗切換的時間 */
 
@@ -215,7 +222,7 @@ static void handle_button(unsigned char b)
     }
 }
 
-/* BLE BUY is already paid: dispense it, or refund if it can't be. Returns 1 when state changed to ST_SEND. */
+/* 處理藍牙 BUY：bt.c 已經扣款，這裡出貨；賣完或貨道忙碌就退款並回覆 REFUND,BAL=<n>。進入 SEND 回傳 1 */
 static unsigned char handle_bt_purchase(void)
 {
     char reply[24];
@@ -388,7 +395,7 @@ static void admin_button(unsigned char b)
     }
 }
 
-/* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用（bt.c 以 extern 宣告後呼叫） */
+/* 出貨中回傳 1；給 bt 模組回覆 BUSY 用（bt.c 以 extern 宣告後呼叫） */
 unsigned char machine_is_busy(void)
 {
     return state == ST_SEND;
@@ -407,7 +414,7 @@ void machine_init(void)
     enter(ST_IDLE);
 }
 
-/* 主迴圈的一圈 */
+/* 主迴圈的一圈：推進出貨和藍牙，處理暫時訊息，再依目前狀態處理投幣、按鈕、遮斷器和藍牙事件 */
 void machine_step(void)
 {
     unsigned long now;

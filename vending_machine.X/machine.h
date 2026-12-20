@@ -1,4 +1,9 @@
-/* machine.h - 販賣機狀態機：投幣、選商品、付款、出貨、登入登出、管理者模式 */
+/*
+ * machine.h - 販賣機狀態機：投幣、選商品、付款、出貨、登入登出、小遊戲、管理者模式
+ *
+ * 對外只有三個函式；下面的常數是可以依現場調整的時間（毫秒）。
+ * 狀態和流程的說明在 machine.c 開頭。
+ */
 #ifndef MACHINE_H
 #define MACHINE_H
 
@@ -26,7 +31,7 @@
 void machine_init(void);
 /* 跑一圈狀態機，不阻塞；主迴圈要不停呼叫 */
 void machine_step(void);
-/* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用 */
+/* 出貨中回傳 1；給 bt 模組回覆 BUSY 用 */
 unsigned char machine_is_busy(void);
 
 #endif

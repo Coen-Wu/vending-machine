@@ -1,4 +1,4 @@
-/* lcd.h - LCD 1602，4-bit 模式
+/* lcd.h - LCD 1602 文字顯示，4-bit 模式，只寫不讀
  * 接線：RD0~RD3 -> D4~D7，RD4 -> RS，RD5 -> E，RW 接 GND */
 #ifndef LCD_H
 #define LCD_H

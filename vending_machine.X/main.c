@@ -1,5 +1,10 @@
 /*
  * main.c - 主程式：初始化硬體和所有模組，然後不停執行狀態機（machine.c）
+ *
+ * 這裡只做硬體設定，販賣機的邏輯都在 machine.c。
+ * 初始化順序：各模組 init（bt_init 要在開中斷前）-> interrupts_enable() -> machine_init()
+ * （machine_init() 會呼叫 millis()，必須在中斷開啟之後）。
+ * 只有這個檔案定義 CONFIG_DEFINE_BITS，config bits 和 board_init() 才只編譯一次。
  */
 #define CONFIG_DEFINE_BITS
 #include "config.h"

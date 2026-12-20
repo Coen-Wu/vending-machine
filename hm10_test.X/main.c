@@ -91,6 +91,7 @@ static unsigned char idle_keys;     /* 沒按按鈕時的電位 */
 
 /* ------------------------- LCD（同 vending_machine.X/lcd.c） ------------------------- */
 
+/* 送 4 位元到 RD0~RD3，E 拉高再拉低 */
 static void lcd_write4(unsigned char n)
 {
     LATD = (LATD & 0xF0) | (n & 0x0F);
@@ -99,6 +100,7 @@ static void lcd_write4(unsigned char n)
     LATDbits.LATD5 = 0;
 }
 
+/* 送一個位元組：rs = 0 指令，rs = 1 字元 */
 static void lcd_send(unsigned char rs, unsigned char b)
 {
     LATDbits.LATD4 = rs;
@@ -107,6 +109,7 @@ static void lcd_send(unsigned char rs, unsigned char b)
     __delay_us(50);
 }
 
+/* LCD 開機初始化：切成 4-bit、2 行、開顯示 */
 static void lcd_init(void)
 {
     LATD  &= 0xC0;
@@ -123,6 +126,7 @@ static void lcd_init(void)
     __delay_ms(2);
 }
 
+/* 在第 row 行寫 s，不足 16 格補空白 */
 static void lcd_line(unsigned char row, const char *s)
 {
     unsigned char i;
@@ -133,6 +137,7 @@ static void lcd_line(unsigned char row, const char *s)
     }
 }
 
+/* 顯示兩行字，蓋掉舊畫面 */
 static void lcd_show(const char *line1, const char *line2)
 {
     lcd_line(0, line1);
@@ -141,6 +146,7 @@ static void lcd_show(const char *line1, const char *line2)
 
 /* ------------------------- UART ------------------------- */
 
+/* UART 接收中斷：把收到的字放進 rx[]，滿了就丟掉 */
 void __interrupt() isr(void)
 {
     if (PIR1bits.RCIF) {
@@ -157,6 +163,7 @@ void __interrupt() isr(void)
     }
 }
 
+/* EUSART 設成 9600 8N1，開接收中斷（跟 bt.c 相同設定） */
 static void uart_init(void)
 {
     TRISCbits.TRISC6 = 1;               /* EUSART 規定兩支腳都設 1 */
@@ -174,6 +181,7 @@ static void uart_init(void)
     INTCONbits.GIE = 1;
 }
 
+/* 送出字串，等每個字送進 TXREG（阻塞） */
 static void uart_send(const char *s)
 {
     while (*s) {
@@ -183,6 +191,7 @@ static void uart_send(const char *s)
     }
 }
 
+/* 清空接收緩衝區；暫關接收中斷，避免同時被 ISR 改到 */
 static void rx_clear(void)
 {
     PIE1bits.RCIE = 0;
@@ -287,6 +296,7 @@ static unsigned char detect_ending(void)
     return 0;
 }
 
+/* 開機流程：找出指令結尾、打開連線通知，顯示按鈕說明 */
 static void start(void)
 {
     if (!detect_ending()) {
@@ -328,6 +338,7 @@ static void beacon_on(void)
     show_text();
 }
 
+/* 關閉 iBeacon，重新啟動後讀回來確認 */
 static void beacon_off(void)
 {
     (void)command("AT+IBEA0");
@@ -397,6 +408,7 @@ static unsigned char read_button(void)
     return 0;
 }
 
+/* 依按鈕執行對應的測試；手機連線中不送 AT+ 設定指令 */
 static void handle_button(unsigned char b)
 {
     static unsigned char next_query;
@@ -422,6 +434,7 @@ static void handle_button(unsigned char b)
 
 /* ------------------------- 主程式 ------------------------- */
 
+/* 主程式：初始化 LCD、UART、按鈕後，每 1 ms 處理收到的資料和按鈕 */
 void main(void)
 {
     unsigned char b;
