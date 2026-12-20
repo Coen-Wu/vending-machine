@@ -75,9 +75,11 @@ static unsigned char bt_ok = 0;
 static unsigned char lcd_dirty = 0;             /* LCD 的線斷過，要重新初始化 */
 static unsigned char next_pin = 0;
 
-/* ---------------- 伺服馬達（跟 servo_test 一樣的 PWM） ---------------- */
+/* ---------------- 伺服馬達（跟 vending_machine.X/servo.c 一樣的時槽 PWM） ---------------- */
 
-/* 位置跟 vending_machine.X/servo.c 一樣；前 4 個前擋門，後 4 個後擋門 */
+/* 前 4 個前擋門，後 4 個後擋門。REST_US 是平常位置，跟 vending_machine.X/servo.c 一樣；
+ * MOVE_US 的後擋門一律 2000，跟 servo.c 的後擋門 CLOSED（1500、1500、2000、2000）不完全相同，
+ * 這裡只要看得出馬達有動、接線正常即可 */
 static const unsigned int REST_US[8] = {2400, 2400, 2400, 2400,  500,  500,  500,  500};
 static const unsigned int MOVE_US[8] = {1000, 1000, 1000, 1000, 2000, 2000, 2000, 2000};
 
@@ -85,6 +87,7 @@ static volatile unsigned int pulse_us[8];       /* 0 = 不送訊號 */
 static volatile unsigned char cur_slot = 0;
 static volatile unsigned char pin_high = 0;
 
+/* 設定 Timer1 在 us 微秒後中斷（每 tick 0.5 us） */
 static void tmr1_load(unsigned int us)
 {
     unsigned int v = 0u - us * 2u;
@@ -92,6 +95,7 @@ static void tmr1_load(unsigned int us)
     TMR1L = (unsigned char)v;
 }
 
+/* Timer1 中斷：20 ms 分成 8 個 2.5 ms 時槽輪流送脈波；脈寬 0 的馬達不送訊號 */
 void __interrupt() isr(void)
 {
     if (PIR1bits.TMR1IF) {
@@ -113,6 +117,7 @@ void __interrupt() isr(void)
     }
 }
 
+/* 設定馬達 0~7 的脈寬，0 = 停止送訊號；關中斷避免 ISR 讀到寫一半的值 */
 static void servo_set(unsigned char motor, unsigned int us)
 {
     INTCONbits.GIE = 0;
@@ -210,6 +215,7 @@ static void run_ms(unsigned int ms)
 
 /* ---------------- LCD（跟 vending_machine.X/lcd.c 一樣的時序） ---------------- */
 
+/* 送 4 位元到 RD0~RD3，E 拉高再拉低 */
 static void lcd_write4(unsigned char n)
 {
     LATD = (LATD & 0xF0) | (n & 0x0F);
@@ -218,6 +224,7 @@ static void lcd_write4(unsigned char n)
     LATDbits.LATD5 = 0;
 }
 
+/* 送一個位元組：rs = 0 指令，rs = 1 字元 */
 static void lcd_send(unsigned char rs, unsigned char b)
 {
     LATDbits.LATD4 = rs;
@@ -226,6 +233,7 @@ static void lcd_send(unsigned char rs, unsigned char b)
     __delay_us(50);
 }
 
+/* LCD 開機初始化：切成 4-bit、2 行、開顯示 */
 static void lcd_init(void)
 {
     LATD  &= 0xC0;
@@ -242,6 +250,7 @@ static void lcd_init(void)
     __delay_ms(2);
 }
 
+/* 在第 row 行寫 s，不足 16 格補空白 */
 static void lcd_line(unsigned char row, const char *s)
 {
     unsigned char i;
@@ -252,6 +261,7 @@ static void lcd_line(unsigned char row, const char *s)
     }
 }
 
+/* 顯示兩行字，蓋掉舊畫面 */
 static void lcd_show(const char *l1, const char *l2)
 {
     lcd_line(0, l1);
@@ -283,6 +293,7 @@ static void uart_init(void)
     RCSTAbits.CREN = 1;
 }
 
+/* 送出字串（阻塞） */
 static void uart_text(const char *s)
 {
     while (*s) {
@@ -312,6 +323,7 @@ static unsigned char uart_wait_ok(void)
     return 0;
 }
 
+/* 送 AT 看 HM-10 有沒有回 OK，結果放在 bt_ok；同時測到 RC6、RC7 兩條線 */
 static void bt_check(void)
 {
     unsigned char c;
@@ -355,6 +367,7 @@ static unsigned char next_fault(unsigned char from)
     return 255;
 }
 
+/* 顯示一個問題：OPEN／LOOSE 加腳位名稱和次數，或藍牙沒回應 */
 static void draw_fault(unsigned char i)
 {
     char l1[24], l2[24];
@@ -367,6 +380,7 @@ static void draw_fault(unsigned char i)
     lcd_show(l1, l2);
 }
 
+/* 沒有問題時的畫面：第 2 行列出還沒測到的按鈕和投幣 */
 static void draw_ok(void)
 {
     static const char label[INPUT_COUNT + 1] = "C1234K";    /* C = 投幣，K = 確認鍵 */
@@ -396,6 +410,7 @@ static void motor_test(unsigned char motor)
     servo_set(motor, 0);
 }
 
+/* 處理按鈕：確認鍵清除紀錄並重測藍牙，商品鍵測該貨道的 2 顆馬達 */
 static void handle_key(void)
 {
     unsigned char i, k = key_event;
@@ -417,6 +432,7 @@ static void handle_key(void)
     key_event = 0;                              /* 測試中按的不算 */
 }
 
+/* 主程式：初始化後一直輪流顯示問題或 OK，期間持續偵測接線，並定時測藍牙、回報手機 */
 void main(void)
 {
     unsigned char page = 0, f, t, pages = 0;

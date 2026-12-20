@@ -11,7 +11,7 @@
  * servo_isr 加上進出中斷約 60~80 個週期，夠用。
  * 投幣中斷剛好同時發生時，那一次脈寬會多幾 us（不到 1 度），馬達看不出來。
  *
- * 出貨（順序、脈寬、時間都跟 servo_test 實測的一樣）：
+ * 出貨順序（以主程式為準；servo_test.X 裡的順序和後擋門脈寬是較早的版本，已經不同）：
  *   1. 前擋門 -> OPEN，第 1 個商品滑出
  *   2. 前擋門 -> CLOSED
  *   3. 後擋門 -> CLOSED
@@ -23,22 +23,23 @@
 #include "servo.h"
 #include "timer0.h"
 
-#define SLOT_US         2500u
-#define US_TO_TICKS(u)  ((unsigned int)((u) * 2u))
+#define SLOT_US         2500u                      /* 每顆馬達的時槽長度 */
+#define US_TO_TICKS(u)  ((unsigned int)((u) * 2u))  /* 微秒換成 Timer1 tick（0.5 us） */
 
-/* 每顆馬達的 CLOSED／OPEN 脈寬（us），可個別微調，數字跟 servo_test 一樣
+/* 每顆馬達的 CLOSED／OPEN 脈寬（us），可個別微調，以這裡為準（servo_test 的後擋門數值較舊）
  * 馬達 0~3 = 前擋門（下面），4~7 = 後擋門（上面） */
 static const unsigned int SERVO_CLOSED_US[8] = {2400, 2400, 2400, 2400, 1500, 1500, 2000, 2000};
 static const unsigned int SERVO_OPEN_US[8]   = {1000, 1000, 1000, 1000,  500,  500,  500,  500};
 
+/* 每條貨道的出貨步驟，對應上面的 1~4 步 */
 typedef enum { DS_IDLE, DS_OPEN, DS_CLOSE, DS_REAR, DS_RELEASE } disp_state_t;
 
-static volatile unsigned int pulse_us[8];
-static volatile unsigned char  cur_slot = 0;
-static volatile unsigned char  pin_high = 0;
+static volatile unsigned int pulse_us[8];          /* 每顆馬達的脈寬，0 = 還沒啟動 */
+static volatile unsigned char  cur_slot = 0;       /* ISR 目前服務第幾顆馬達 */
+static volatile unsigned char  pin_high = 0;       /* 1 = 這顆的腳正在輸出高電位 */
 
-static disp_state_t disp_state[4];
-static unsigned long     disp_t0[4];
+static disp_state_t disp_state[4];                 /* 每條貨道的出貨步驟 */
+static unsigned long     disp_t0[4];               /* 這一步開始的時間 */
 
 static unsigned char started = 0;       /* 開機已啟動幾顆馬達，8 = 全部完成 */
 static unsigned long start_t0 = 0;      /* 上一顆啟動的時間 */
