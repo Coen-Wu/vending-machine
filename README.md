@@ -8,6 +8,8 @@
 - LCD 1602 顯示操作畫面
 - iBeacon 接近通知：HM-10 同時廣播 iBeacon，使用者帶著手機走近販賣機時，手機 app 會發通知
 
+Demo 影片：<https://youtu.be/EocYCYowyV0>
+
 ## 目錄
 
 - [軟體架構](#軟體架構)
