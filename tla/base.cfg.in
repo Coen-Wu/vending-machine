@@ -1,0 +1,6 @@
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANTS
+    Accounts = {A, B}
+    None = None
+    InitStock = 1

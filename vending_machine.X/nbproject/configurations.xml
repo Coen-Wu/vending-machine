@@ -5,6 +5,7 @@
                    displayName="Header Files"
                    projectFiles="true">
       <itemPath>config.h</itemPath>
+      <itemPath>machine.h</itemPath>
       <itemPath>isr.h</itemPath>
       <itemPath>servo.h</itemPath>
       <itemPath>timer0.h</itemPath>
@@ -22,6 +23,7 @@
                    displayName="Source Files"
                    projectFiles="true">
       <itemPath>main.c</itemPath>
+      <itemPath>machine.c</itemPath>
       <itemPath>isr.c</itemPath>
       <itemPath>servo.c</itemPath>
       <itemPath>timer0.c</itemPath>

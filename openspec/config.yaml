@@ -1,0 +1,50 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+rules:
+  design:
+    - "Use a Mermaid diagram when states, message order or data flow are easier to follow as a picture than as text. Skip it for simple changes, and keep labels short so they do not overlap"
+    - "If the change affects what the TLA+ model in tla/ covers (see Formal model in AGENTS.md), say which levels and properties change. Otherwise do not mention the model"
+  tasks:
+    - "Test first: for each change to firmware logic, put a task that writes a failing test in test/ before the task that implements it"
+    - "Split the work into steps that each make one small commit, and say under each task group where the commits go"
+    - "If the design changes the TLA+ model, put the task that updates tla/ and runs `tla/run.sh` before the tasks that change the C code"
+    - "End with tasks to run `make -C test` and the XC8 compile check from AGENTS.md"
+    - "List behaviour only the board can show (timing, interrupts, wiring, gate tuning) as separate manual check tasks that say what to look for"
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - "Once the user decides to implement a change, commit its planning artifacts on their own before writing any code. That decision covers this commit, so do not ask again. Until then, leave draft artifacts uncommitted unless the user asks"
+      - "Follow the Test first section of AGENTS.md: run each new test and see it fail for the expected reason before implementing"
+      - "Commit in small steps as the work goes, never the whole change in one commit. Each commit covers one step, includes its tests, docs and ticked tasks, and passes `make -C test`. Deciding to implement covers these commits, so do not ask for each one"
+      - "Leave manual board check tasks unchecked until the user says they have done them"
+      - "Archive a finished change in the same pull request as its code. If every task is done, suggest archiving before opening the pull request. If some tasks need the pull request, such as CI checks, suggest it as the last commit before merging. If board checks are still open, leave the change active"

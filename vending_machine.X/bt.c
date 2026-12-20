@@ -2,7 +2,9 @@
  * bt.c - HM-10 command parser
  *
  * RC6 (pin 25) -> HM-10 RXD, RC7 (pin 26) <- HM-10 TXD. Fosc = 8 MHz.
- * RX: ISR -> rx ring -> bt_task() assembles lines and runs commands.
+ * RX: ISR -> rx ring -> bt_task() assembles lines and runs commands. Input waits in the ring
+ *     while a charged BUY has not been taken by bt_buy_event(), so no second BUY, logout or
+ *     login is handled before main has dispensed or refunded it.
  * TX: replies queued in tx ring, bt_task() sends one byte whenever TXIF is set.
  */
 #include "config.h"
@@ -33,7 +35,7 @@ static char line[LINE_MAX + 1];
 static unsigned char line_len;
 static unsigned char line_overflowed;
 
-static unsigned char login_event, logout_event, buy_event, balance_event;
+static unsigned char login_event, buy_event, balance_event;
 
 void bt_send(const char *s)
 {
@@ -89,12 +91,10 @@ static unsigned char parse_number(const char *s, unsigned int *value)
     return 1;
 }
 
+/* No event: main asks account_is_logged_in(). */
 static void do_logout(void)
 {
-    if (account_is_logged_in()) {
-        account_logout();
-        logout_event = 1;
-    }
+    account_logout();
 }
 
 static void cmd_register(char *args)
@@ -265,7 +265,7 @@ void bt_task(void)
 {
     unsigned char c;
 
-    while (rx_tail != rx_head) {
+    while (rx_tail != rx_head && !buy_event) {
         c = rx_ring[rx_tail];
         rx_tail = (rx_tail + 1) & (RX_SIZE - 1);
         handle_rx_byte(c);
@@ -282,13 +282,6 @@ unsigned char bt_login_event(void)
 {
     unsigned char e = login_event;
     login_event = 0;
-    return e;
-}
-
-unsigned char bt_logout_event(void)
-{
-    unsigned char e = logout_event;
-    logout_event = 0;
     return e;
 }
 

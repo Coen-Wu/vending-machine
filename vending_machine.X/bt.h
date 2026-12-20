@@ -8,7 +8,9 @@
  *   BUY,<item>           OK,BAL=<n> | ERR | BUSY (machine_is_busy())
  *   BAL                  OK,BAL=<n> | ERR
  *   LOGOUT               OK
- * Phone disconnect (HM-10 "OK+LOST") logs out.
+ * Phone disconnect (HM-10 "OK+LOST") logs out. There is no logout event: ask account_is_logged_in().
+ * After a BUY is charged, no further input is handled until bt_buy_event() has taken it, so
+ * the buyer is still logged in when main dispenses or refunds it.
  *
  * Requires from main.c: unsigned char machine_is_busy(void);
  */
@@ -26,7 +28,6 @@ void bt_task(void);
 
 /* Events: each returns its value once, then clears. */
 unsigned char bt_login_event(void);
-unsigned char bt_logout_event(void);
 unsigned char bt_buy_event(void);       /* item 1..4 already paid for; main must dispense */
 unsigned char bt_balance_event(void);   /* balance changed via BLE */
 
