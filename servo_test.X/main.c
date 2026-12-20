@@ -9,7 +9,9 @@
  *    4         RC3             RA3
  * 馬達電源：5V 獨立供電，GND 要跟 PIC 共地
  *
- * 出貨過程跟正式程式一樣（後擋門平常放行，商品排在前擋門前）：
+ * 出貨過程（後擋門平常放行，商品排在前擋門前）：
+ * 注意：這是早期測試版的順序與數字，主程式 vending_machine.X/servo.c 已改成
+ *       「前擋門開 -> 前擋門關 -> 後擋門關 -> 後擋門開」，後擋門脈寬也不同，以主程式為準。
  *   1. 後擋門擋住，等 SERVO_REAR_MS    （擋住第 2 個商品）
  *   2. 前擋門放行，等 SERVO_OPEN_MS    （第 1 個商品滑出）
  *   3. 前擋門擋住，等 SERVO_CLOSE_MS
@@ -116,7 +118,7 @@ void servo_set(unsigned char motor, unsigned int us)
     INTCONbits.GIE = 1;
 }
 
-/* 一個貨道（0~3）出貨一次，跟正式程式的 4 個步驟一樣 */
+/* 一個貨道（0~3）出貨一次，4 個步驟（用 delay，測試用所以可以阻塞） */
 void dispense(unsigned char slot)
 {
     servo_set(slot + 4, SERVO_CLOSED_US[slot + 4]);     /* 1. 後擋門擋住 */
@@ -130,6 +132,7 @@ void dispense(unsigned char slot)
     __delay_ms(REST_MS);                                /* 休息，方便看下一次 */
 }
 
+/* 初始化腳位與 Timer1，馬達轉到開機位置後依 MODE 重複測試 */
 void main(void)
 {
     unsigned char i;

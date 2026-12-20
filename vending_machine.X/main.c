@@ -7,6 +7,18 @@
  *   ST_SEND    : 已扣款，馬達出貨中
  *   ST_ADMIN   : 管理者模式（待機時用紅外線輸入「長長短」進入）
  *
+ * 狀態轉移：
+ *   IDLE    --投幣-->            CASH
+ *   IDLE    --藍牙登入-->        ACCOUNT（機器上的 credit 存進帳戶）
+ *   IDLE    --按任一鍵且機器上還有 credit--> CASH
+ *   IDLE    --紅外線長長短-->    ADMIN
+ *   CASH    --藍牙登入-->        ACCOUNT（credit 存進帳戶）
+ *   CASH    --2 分鐘沒操作-->    IDLE（credit 保留在機器上）
+ *   ACCOUNT --登出/斷線/逾時-->  IDLE
+ *   CASH / ACCOUNT --確認且錢夠--> SEND --出貨完成--> 回原本的模式（CASH 額度用完則回 IDLE）
+ *   ACCOUNT --藍牙 BUY-->        SEND
+ *   ADMIN   --按 4 或 1 分鐘沒操作--> IDLE；ADMIN --藍牙登入--> ACCOUNT
+ *
  * 操作：商品鍵 1-4 選商品（可改選），確認鍵送出。沒有取消、沒有退幣。
  * 出貨完成後有反應力小遊戲：看到 GO 就擋住紅外線，比紀錄快就從第四道免費送一個；
  * 按任何商品鍵、投幣或藍牙操作會直接結束遊戲。
@@ -24,7 +36,7 @@
 #include "bt.h"
 #include "account.h"
 
-/* ---- 可調整常數 ---- */
+/* ---- 可調整常數（時間單位都是 ms） ---- */
 #define IDLE_TIMEOUT_MS     120000u /* CASH / ACCOUNT 2 分鐘沒操作 */
 #define SELECT_TIMEOUT_MS   10000u  /* 選了商品沒按確認，10 秒清除選擇 */
 #define ERROR_SHOW_MS       1500u   /* 錯誤訊息顯示時間 */
@@ -38,9 +50,10 @@
 #define ADMIN_TIMEOUT_MS    60000u  /* 管理者模式 1 分鐘沒操作自動離開 */
 #define ADMIN_SHOW_MS       3000u   /* 管理者模式查詢結果顯示時間 */
 
+/* 商品資料，陣列索引 0~3 對應商品 1~4 */
 static const unsigned int price[4] = {PRICE_ITEM1, PRICE_ITEM2, PRICE_ITEM3, PRICE_ITEM4};
 static const unsigned char full_stock[4] = {3, 3, 5, 5};   /* 每格最多放幾個，補貨補到這個數量 */
-static unsigned char stock[4] = {3, 3, 5, 5};
+static unsigned char stock[4] = {3, 3, 5, 5};      /* 目前庫存（斷電回到滿貨） */
 static unsigned int sold[4];            /* 各商品賣出數量（斷電歸零） */
 
 typedef enum { ST_IDLE, ST_CASH, ST_ACCOUNT, ST_SEND, ST_ADMIN } state_t;
@@ -49,17 +62,17 @@ static state_t  state;
 static state_t  send_from;          /* 進入 SEND 前是 CASH 還是 ACCOUNT */
 static unsigned int credit;             /* 機器上的現金額度，斷電即消失 */
 static unsigned char  sel;                /* 目前選擇 1..4，0 = 沒選 */
-static unsigned char  send_slot;
+static unsigned char  send_slot;          /* 正在出貨的貨道 0..3 */
 static unsigned long last_action;        /* 最後一次操作時間（2 分鐘逾時用） */
 static unsigned long sel_t0;             /* 選擇商品的時間（10 秒逾時用） */
 static unsigned char  msg_active;         /* 正在顯示暫時訊息 */
-static unsigned long msg_t0;
-static unsigned int msg_ms;
+static unsigned long msg_t0;             /* 暫時訊息開始時間 */
+static unsigned int msg_ms;              /* 暫時訊息要顯示多久 */
 
 /* 反應力小遊戲 */
 static unsigned char game_pending;      /* 1 = 「Thank you」訊息結束後開始遊戲 */
 static unsigned char game_phase;        /* 0 = 沒在玩，1 = 等 GO，2 = GO 已出現 */
-static unsigned long game_t0;
+static unsigned long game_t0;           /* phase 1：開始等待的時間；phase 2：GO 出現的時間 */
 static unsigned int game_wait;          /* 等多久才出現 GO（每次不同） */
 static unsigned int best_ms;            /* 最佳反應時間，0 = 開機後還沒有紀錄 */
 static unsigned char send_free;         /* 1 = 這次出貨是破紀錄的獎品 */
@@ -177,7 +190,8 @@ static void handle_button(unsigned char b)
     }
 }
 
-/* BLE BUY is already paid: dispense it, or refund if it can't be. Returns 1 when state changed to ST_SEND. */
+/* 處理藍牙 BUY：bt.c 已經扣過款，這裡負責出貨；賣完或馬達忙就退款並回 REFUND。
+ * 進入 ST_SEND 回傳 1。 */
 static unsigned char handle_bt_purchase(void)
 {
     char reply[24];
@@ -205,7 +219,7 @@ static void game_start(unsigned long now)
 {
     game_phase = 1;
     game_t0 = now;
-    game_wait = 1500u + (unsigned int)(now % 2000u);
+    game_wait = 1500u + (unsigned int)(now % 2000u);  /* 用當下時間當亂數 */
     lcd_show("Bonus game!", "Block beam on GO");
 }
 
@@ -305,7 +319,7 @@ static void admin_button(unsigned char b)
     }
 }
 
-/* 出貨中回傳 1；給 bt 模組回覆 BUSY# 用（bt.c 以 extern 宣告後呼叫） */
+/* 出貨中回傳 1；給 bt 模組回覆 BUSY 用（bt.c 以 extern 宣告後呼叫） */
 unsigned char machine_is_busy(void)
 {
     return state == ST_SEND;
@@ -380,7 +394,7 @@ void main(void)
                 credit = 0;
                 show_temp("Login OK", "", NOTICE_SHOW_MS);
             } else if (coins) {
-                credit += (unsigned int)coins * 10u;
+                credit += (unsigned int)coins * 10u;   /* 只收 10 元硬幣，一枚 = $10 */
                 enter(ST_CASH);
             } else if (btn != 0 && credit > 0) {
                 enter(ST_CASH);             /* 用留下的額度繼續買；這次按鍵不算選擇 */

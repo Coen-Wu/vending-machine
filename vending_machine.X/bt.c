@@ -1,9 +1,10 @@
 /*
- * bt.c - HM-10 command parser
+ * bt.c - HM-10 藍牙指令解析
  *
- * RC6 (pin 25) -> HM-10 RXD, RC7 (pin 26) <- HM-10 TXD. Fosc = 8 MHz.
- * RX: ISR -> rx ring -> bt_task() assembles lines and runs commands.
- * TX: replies queued in tx ring, bt_task() sends one byte whenever TXIF is set.
+ * 接線：RC6（pin 25）-> HM-10 RXD，RC7（pin 26）<- HM-10 TXD。Fosc = 8 MHz。
+ * 接收：UART 中斷把 byte 放進 rx 環形緩衝區 -> bt_task() 在主迴圈組成一行並執行指令。
+ * 傳送：回覆先放進 tx 環形緩衝區，bt_task() 每圈看 TXIF，空了就送一個 byte（輪詢，不用中斷）。
+ * 指令在主迴圈執行（不在 ISR 裡），因為登入、扣款要寫 EEPROM，很慢。
  */
 #include "config.h"
 #include <string.h>
@@ -11,29 +12,32 @@
 #include "bt.h"
 #include "account.h"
 
-extern unsigned char machine_is_busy(void);
+extern unsigned char machine_is_busy(void);    /* main.c：出貨中回傳 1 */
 
-#define RX_SIZE         64      /* power of 2 */
-#define TX_SIZE         64      /* power of 2 */
-#define LINE_MAX        24
+#define RX_SIZE         64      /* 必須是 2 的次方（用 & 取餘數） */
+#define TX_SIZE         64      /* 必須是 2 的次方 */
+#define LINE_MAX        24      /* 一行指令最長幾個字 */
 
-/* baud = Fosc / (4 * (SPBRG + 1)) with BRG16 = 1, BRGH = 1
- * 8 MHz / (4 * 208) = 9615 baud (+0.16 %) */
+/* BRG16 = 1、BRGH = 1 時 baud = Fosc / (4 * (SPBRG + 1))
+ * 8 MHz / (4 * 208) = 9615 baud（誤差 +0.16 %） */
 #define SPBRG_9600      207
 
-#define HM10_BOOT_MS    300
+#define HM10_BOOT_MS    300     /* 上電後等 HM-10 開機 */
 
 static volatile unsigned char rx_ring[RX_SIZE];
-static volatile unsigned char rx_head;          /* written by ISR only */
-static volatile unsigned char rx_tail;          /* written by main only */
-static unsigned char tx_ring[TX_SIZE];
-static unsigned char tx_head, tx_tail;
+static volatile unsigned char rx_head;          /* 只有 ISR 寫（放入位置） */
+static volatile unsigned char rx_tail;          /* 只有主迴圈寫（取出位置） */
+static unsigned char tx_ring[TX_SIZE];          /* tx 只在主迴圈用，不需要 volatile */
+static unsigned char tx_head, tx_tail;          /* head == tail 代表空的 */
 
-static char line[LINE_MAX + 1];
+static char line[LINE_MAX + 1];                 /* 正在組的這一行（已轉大寫） */
 static unsigned char line_len;
-static unsigned char line_overflowed;
+static unsigned char line_overflowed;           /* 1 = 這行太長，收到 '\n' 時回 ERR */
 
+/* 給 main.c 讀的事件旗標，見 bt_*_event() */
 static unsigned char login_event, logout_event, buy_event, balance_event;
+
+/* 放進傳送緩衝區；滿了就丟掉剩下的字 */
 
 void bt_send(const char *s)
 {
@@ -47,12 +51,14 @@ void bt_send(const char *s)
     }
 }
 
+/* 回覆一行（自動加 \r\n） */
 static void reply(const char *s)
 {
     bt_send(s);
     bt_send("\r\n");
 }
 
+/* 回覆 OK,BAL=<餘額> */
 static void reply_balance(void)
 {
     char buf[16];
@@ -60,7 +66,7 @@ static void reply_balance(void)
     bt_send(buf);
 }
 
-/* Replaces the first ',' with '\0'; returns the text after it, or 0 if none. */
+/* 把第一個 ',' 換成 '\0'，回傳逗號後面的字串；沒有逗號回傳 0 */
 static char *split_at_comma(char *s)
 {
     while (*s) {
@@ -73,7 +79,7 @@ static char *split_at_comma(char *s)
     return 0;
 }
 
-/* 1..4 decimal digits only. */
+/* 解析 1~4 位十進位數字；有其他字元或超過 4 位回傳 0 */
 static unsigned char parse_number(const char *s, unsigned int *value)
 {
     unsigned char digits = 0;
@@ -89,6 +95,7 @@ static unsigned char parse_number(const char *s, unsigned int *value)
     return 1;
 }
 
+/* 有登入才登出並發出登出事件 */
 static void do_logout(void)
 {
     if (account_is_logged_in()) {
@@ -97,6 +104,7 @@ static void do_logout(void)
     }
 }
 
+/* REG,<name>,<pin> */
 static void cmd_register(char *args)
 {
     char *pin = split_at_comma(args);
@@ -120,6 +128,7 @@ static void cmd_register(char *args)
     }
 }
 
+/* LOGIN,<name>,<pin> */
 static void cmd_login(char *args)
 {
     char *pin = split_at_comma(args);
@@ -132,6 +141,7 @@ static void cmd_login(char *args)
     }
 }
 
+/* BUY,<item>：在這裡就扣款，出貨交給 main.c（buy_event） */
 static void cmd_buy(const char *args)
 {
     unsigned int item;
@@ -148,7 +158,7 @@ static void cmd_buy(const char *args)
     }
 }
 
-/* ADD disabled: free top-up over BLE. Money goes in through coins only.
+/* ADD 指令已停用：藍牙加值等於免費送錢，錢只能從投幣進來。
 static void cmd_add(const char *args)
 {
     unsigned int amount;
@@ -161,6 +171,7 @@ static void cmd_add(const char *args)
 }
 */
 
+/* 收到完整一行：依開頭判斷是哪個指令 */
 static void run_command(void)
 {
     if (strncmp(line, "REG,", 4) == 0)        cmd_register(&line[4]);
@@ -178,6 +189,7 @@ static void run_command(void)
     }
 }
 
+/* 目前這行是否以 s 結尾（用來找 HM-10 的狀態訊息） */
 static unsigned char line_ends_with(const char *s)
 {
     unsigned char n = (unsigned char)strlen(s);
@@ -185,15 +197,17 @@ static unsigned char line_ends_with(const char *s)
     return strcmp(&line[line_len - n], s) == 0;
 }
 
+/* 清空正在組的這一行 */
 static void clear_line(void)
 {
     line_len = 0;
     line_overflowed = 0;
 }
 
+/* 處理收到的一個 byte：組成一行、遇到 '\n' 執行 */
 static void handle_rx_byte(unsigned char c)
 {
-    if (c == '\r') return;
+    if (c == '\r') return;                 /* 忽略 \r，以 \n 為準 */
     if (c == '\n') {
         if (line_overflowed) reply("ERR");
         else if (line_len > 0) run_command();
@@ -201,15 +215,15 @@ static void handle_rx_byte(unsigned char c)
         return;
     }
 
-    if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
-    if (line_len >= LINE_MAX) {             /* keep scanning for HM-10 status; ERR at '\n' */
+    if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';   /* 轉大寫：指令不分大小寫 */
+    if (line_len >= LINE_MAX) {             /* 太長：從頭覆蓋，仍可偵測 HM-10 狀態訊息；到 '\n' 回 ERR */
         line_len = 0;
         line_overflowed = 1;
     }
     line[line_len++] = (char)c;
     line[line_len] = '\0';
 
-    /* HM-10 status messages have no line ending (needs AT+NOTI1) */
+    /* HM-10 的狀態訊息沒有換行（要先送 AT+NOTI1 才會出現），所以每收一個字就檢查結尾 */
     if (line_ends_with("OK+CONN") || line_ends_with("OK+SET:1")) {
         clear_line();
     } else if (line_ends_with("OK+LOST")) {
@@ -218,11 +232,12 @@ static void handle_rx_byte(unsigned char c)
     }
 }
 
+/* 設定 EUSART 9600 baud、開接收中斷，等 HM-10 開機後打開連線通知 */
 void bt_init(void)
 {
-    TRISCbits.TRISC6 = 1;       /* EUSART requires both set */
+    TRISCbits.TRISC6 = 1;       /* datasheet 規定 RC6、RC7 都設成輸入，由 EUSART 接管 */
     TRISCbits.TRISC7 = 1;
-    TXSTAbits.SYNC = 0;
+    TXSTAbits.SYNC = 0;         /* 非同步模式 */
     BAUDCONbits.BRG16 = 1;
     TXSTAbits.BRGH = 1;
     SPBRGH = 0;
@@ -230,8 +245,8 @@ void bt_init(void)
     RCSTAbits.SPEN = 1;
     TXSTAbits.TXEN = 1;
     RCSTAbits.CREN = 1;
-    PIE1bits.TXIE = 0;          /* TX is polled */
-    PIE1bits.RCIE = 1;          /* RCIP is set in isr.c */
+    PIE1bits.TXIE = 0;          /* 傳送用輪詢 */
+    PIE1bits.RCIE = 1;          /* 接收中斷；優先權（低）在 isr.c 設定 */
 
     rx_head = 0;
     rx_tail = 0;
@@ -242,18 +257,19 @@ void bt_init(void)
     account_init();
 
     __delay_ms(HM10_BOOT_MS);
-    bt_send("AT+NOTI1");        /* enables OK+CONN / OK+LOST */
+    bt_send("AT+NOTI1");        /* 開啟 OK+CONN / OK+LOST 連線通知 */
 }
 
+/* UART 接收中斷：讀 RCREG 放進 rx 緩衝區，滿了就丟掉 */
 void bt_rx_isr(void)
 {
     unsigned char c, next;
 
-    if (RCSTAbits.OERR) {
+    if (RCSTAbits.OERR) {       /* 溢位錯誤：關開 CREN 才能繼續收 */
         RCSTAbits.CREN = 0;
         RCSTAbits.CREN = 1;
     }
-    c = RCREG;                  /* clears RCIF */
+    c = RCREG;                  /* 讀 RCREG 會清掉 RCIF */
     next = (rx_head + 1) & (RX_SIZE - 1);
     if (next != rx_tail) {
         rx_ring[rx_head] = c;
@@ -261,6 +277,7 @@ void bt_rx_isr(void)
     }
 }
 
+/* 主迴圈呼叫：處理所有收到的 byte，再送出一個待傳 byte */
 void bt_task(void)
 {
     unsigned char c;
@@ -271,13 +288,14 @@ void bt_task(void)
         handle_rx_byte(c);
     }
 
-    /* one byte per call: TXIF updates a cycle after writing TXREG */
+    /* 每次只送一個 byte：寫 TXREG 後 TXIF 要過一個指令週期才會更新 */
     if (PIR1bits.TXIF && tx_tail != tx_head) {
         TXREG = tx_ring[tx_tail];
         tx_tail = (tx_tail + 1) & (TX_SIZE - 1);
     }
 }
 
+/* 以下四個：讀出事件後清掉，同一個事件只會被處理一次 */
 unsigned char bt_login_event(void)
 {
     unsigned char e = login_event;
