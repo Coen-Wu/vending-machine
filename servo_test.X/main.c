@@ -9,14 +9,22 @@
  *    4         RC3             RA3
  * 馬達電源：5V 獨立供電，GND 要跟 PIC 共地
  *
- * 出貨過程跟正式程式一樣（後擋門平常放行，商品排在前擋門前）：
+ * 獨立的測試程式，跟 vending_machine.X 不共用任何程式碼，用來在板子上調擋門角度和時間。
+ *
+ * 這裡的出貨過程（後擋門平常放行，商品排在前擋門前）：
  *   1. 後擋門擋住，等 SERVO_REAR_MS    （擋住第 2 個商品）
  *   2. 前擋門放行，等 SERVO_OPEN_MS    （第 1 個商品滑出）
  *   3. 前擋門擋住，等 SERVO_CLOSE_MS
  *   4. 後擋門放行，等 SERVO_RELEASE_MS （第 2 個商品滑到前擋門前）
  *
+ * 注意：這是較早的版本，跟主程式已經不同，以主程式為準。
+ *   主程式（vending_machine.X/servo.c）的順序是
+ *   「前擋門開 -> 前擋門關 -> 後擋門關 -> 後擋門開」，
+ *   後擋門的脈寬和每一步的等待時間也不一樣。
+ *
  * 使用方式：只改下面「可調整參數」，重新燒錄，看擋門動作。
- * 調好的數字抄到 vending_machine.X 的 servo.c（脈寬）和 servo.h（時間）。
+ * 調好的數字要手動抄到 vending_machine.X 的 servo.c（脈寬）和 servo.h（時間）。
+ * 這個程式用 __delay_ms() 阻塞等待，只有一個中斷優先權，跟主程式的寫法不同。
  */
 #pragma config OSC = INTIO67, FCMEN = OFF, IESO = OFF
 #pragma config PWRT = ON, BOREN = SBORDIS, BORV = 3
@@ -116,7 +124,7 @@ void servo_set(unsigned char motor, unsigned int us)
     INTCONbits.GIE = 1;
 }
 
-/* 一個貨道（0~3）出貨一次，跟正式程式的 4 個步驟一樣 */
+/* 一個貨道（0~3）出貨一次（順序跟主程式不同，見檔案開頭），阻塞直到做完並休息 REST_MS */
 void dispense(unsigned char slot)
 {
     servo_set(slot + 4, SERVO_CLOSED_US[slot + 4]);     /* 1. 後擋門擋住 */
@@ -130,6 +138,7 @@ void dispense(unsigned char slot)
     __delay_ms(REST_MS);                                /* 休息，方便看下一次 */
 }
 
+/* main()：設定腳位和 Timer1，擋門放到開機位置，再依 MODE 重複出貨或維持不動 */
 void main(void)
 {
     unsigned char i;
